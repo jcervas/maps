@@ -803,13 +803,14 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   /* Circles, the user's ask (November 6): over a district's county pieces,
    * a circle on each piece as big as its vote lead (area for votes), in the
    * leader's color, with the pieces drawn as plain land under them so the
-   * circles carry the result. Only where the pieces show; remembered per
-   * machine. See drawLeadCircles. */
+   * circles carry the result. Only where the pieces show. See drawLeadCircles.
+   * Off on every page load, the user's ask (November 29: "Default to
+   * 'circles' vote lead off"): the choice lasts the visit and is no longer
+   * remembered; the key earlier builds saved is cleared. */
   let leadCircles = false;
-  try { leadCircles = localStorage.getItem("mw.leadCircles") === "on"; } catch (_) { /* private window */ }
+  try { localStorage.removeItem("mw.leadCircles"); } catch (_) { /* private window */ }
   const circlesBtn = radioMenu("Circles", "A circle on each county piece, sized by its vote lead", (v) => {
     leadCircles = v === "lead";
-    try { localStorage.setItem("mw.leadCircles", leadCircles ? "on" : "off"); } catch (_) { /* private window */ }
     changed();
   });
   const circlesOn = () => leadCircles && piecesShown;
@@ -3204,6 +3205,14 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const pooled = ix.counties[p.c] && ix.counties[p.c].p;
     const notes = [];
     if (ix.estimated) notes.push("This precinct's shape is estimated from the voter file; it is not an official boundary.");
+    // A precinct a district line runs through is drawn as one part per
+    // district (the build clips it), and each part carries its own district's
+    // count, which the results report separately.
+    if (p.d) {
+      const dn = /-AL$/.test(p.d) ? "the at-large district" : `District ${Number(p.d.slice(3))}`;
+      notes.push(m ? `A district line splits this precinct; shown is its part in ${dn}, with that part's own House count.`
+        : `A district line splits this precinct; this is its part in ${dn}. The ${raceLabel(c.rid)} count is the whole precinct's.`);
+    }
     if (pooled >= 0.005) notes.push(`${d3.format(".0%")(pooled)} of the vote in ${cname || "this county"} was counted countywide ` +
       "(early voting, absentee or provisional ballots) and is in no precinct, so this count leaves it out.");
     return `<h2>${esc(p.n || "Precinct")}</h2>` +
