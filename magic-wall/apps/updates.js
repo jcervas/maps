@@ -24,6 +24,7 @@
  * add to the button's count and are marked new.
  */
 import { stateName } from "../data/states.js";
+import { stamp } from "./seatbar.js";
 
 const CYCLE = "2026";
 const MAX = 300;
@@ -178,7 +179,8 @@ export function createUpdates({ store, panel, button, onPick = null, calls = () 
   }
 
   const fmt = (n) => Number(n || 0).toLocaleString("en-US");
-  const time = (d) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  // The day on its own line: the stamp column is 6.2rem wide, and spans the entry's rows.
+  const time = (d) => esc(stamp(d, true)).replace(", ", ",<br>");
   const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function line(s) {

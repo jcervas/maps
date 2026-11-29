@@ -10,6 +10,7 @@
  */
 import { getJSON } from "../core/fetch.js";
 import { stateName } from "../data/states.js";
+import { stamp } from "./seatbar.js";
 
 const FALLBACK = /^(nyt|ap)_/;
 const LABEL = { nj_live: "county sites", wi_live: "county sites", ms_live: "Madison County",
@@ -30,7 +31,7 @@ export function createSources({ panel, button, base = ".", onState = null }) {
   }
 
   const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const time = (iso) => iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+  const time = (iso) => stamp(iso);
 
   /* The reason in a reader's words: the poller's own text, trimmed of the
    * Python exception names. */

@@ -30,13 +30,20 @@ export function fmtMargin(m) {
   return `${m > 0 ? "D" : "R"}+${Math.abs(m).toFixed(1)}`;
 }
 
+/** "Nov 18, 10:06 AM" (with seconds, "Nov 18, 10:06:12 AM"): every stamp on
+ * the wall carries its day, the way the side panel's "As of" does. The user
+ * (November 29): "the latest updates has a time but no date" -- weeks after
+ * the election, a time alone reads as today. */
+export function stamp(t, seconds = false) {
+  if (t == null || t === "") return "";
+  const d = t instanceof Date ? t : new Date(t);
+  if (Number.isNaN(d.getTime())) return String(t);
+  return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                                     ...(seconds ? { second: "2-digit" } : {}) });
+}
+
 export function fmtTime(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) +
-    (Date.now() - d.getTime() > 20 * 3600e3
-      ? ` ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "");
+  return stamp(iso);
 }
 
 /** What a partial file covers: "Harris County only", from the file itself;

@@ -19,6 +19,7 @@
  */
 
 import { STATE_NAMES } from "../data/seats.js";
+import { stamp } from "./seatbar.js";
 
 const CHAMBERS = [["senate", "Senate"], ["governor", "Governor"], ["house", "House"]];
 const PARTY = { dem: "Dem", rep: "Rep", ind: "Ind", lib: "Lib", grn: "Green", other: "Other" };
@@ -38,8 +39,7 @@ function writePrefs(p) {
 }
 
 function clock(iso) {
-  const d = new Date(iso);
-  return Number.isNaN(+d) ? iso : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return stamp(iso);
 }
 
 export function createCallsApp({ el, seats, store, data = ".", onSelect = null }) {

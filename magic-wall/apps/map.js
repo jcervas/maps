@@ -3177,7 +3177,10 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       all += t; pool += e.pooled * t; off += e.unplaced * t;
     }
     const pc = d3.format(".0%");
-    const n = Object.keys(ix.counties).length, of = (countiesByState.get(focus) || []).length;
+    // One race's own counties where the index says (Montana's Senate sheets
+    // cover 45 of the 56 counties its House file does).
+    const n = rids.length === 1 && ix.races[rids[0]].nc ? ix.races[rids[0]].nc : Object.keys(ix.counties).length;
+    const of = (countiesByState.get(focus) || []).length;
     const keys = [[`Precincts${ix.estimated ? " (shapes estimated from the voter file)" : ""}` +
       (of && n < 0.95 * of ? ` · ${n} of ${of} counties` : ""), "text"]];
     if (all && pool / all >= 0.005) keys.push([`${pc(pool / all)} of votes counted countywide, in no precinct`, "text"]);
@@ -3661,8 +3664,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   function asOf(data) {
     if (!data || !data.updated) return null;
     const t = new Date(data.updated);
-    const clock = t.toLocaleString([], { month: "short", day: "numeric",
-                                         hour: "numeric", minute: "2-digit" });
+    const clock = t.toLocaleString("en-US", { month: "short", day: "numeric",
+                                              hour: "numeric", minute: "2-digit" });
     return `${clock} (${ago(Date.now() - t.getTime())} ago)`;
   }
 

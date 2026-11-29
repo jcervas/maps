@@ -215,7 +215,7 @@ export function createTableApp({ el, store, context, seats: seatsOf = () => null
     const asOf = data && data.updated
       ? ` &middot; ${data.override === "race"
           ? `<strong>OVERRIDE</strong> from ${(data.source && data.source.source) || "manual"}, as of`
-          : "as of"} ${new Date(data.updated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${
+          : "as of"} ${new Date(data.updated).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${
           data.override === "units"
             ? ` &middot; <strong>${data.override_units} overridden</strong> by hand (${data.override_source.source})` : ""}${
           data.source && FALLBACKS[data.source.provider] && data.override !== "race"
