@@ -138,9 +138,9 @@ permalink: /magic-wall/
         <span>Download</span>
         <div class="svg-dl">
           <button id="svgBtn" type="button" title="The map as it is on screen, as an SVG file">Download SVG</button>
+          <label title="Crop to the tapped district or county (else the state, or the country), with a margin; off: exactly what is on screen"><input type="checkbox" id="svgFit" checked> Fit to selection</label>
           <label><input type="checkbox" id="svgLegend" checked> Include legend</label>
           <label><input type="checkbox" id="svgTitle" checked> Include title and source</label>
-          <label><input type="checkbox" id="svgLight" checked> Light palette</label>
           <span class="svg-note" id="svgNote" aria-live="polite"></span>
         </div>
       </div>
@@ -233,7 +233,7 @@ permalink: /magic-wall/
      with BUILD in shell.js. -->
 <script>
 (function () {
-  var BUILD = "2026-11-30e";
+  var BUILD = "2026-11-30f";
   var MODULES = [
     "apps/battle.js", "apps/boards.js", "apps/calls.js", "apps/map.js",
     "apps/seatbar.js", "apps/sources.js", "apps/table.js",

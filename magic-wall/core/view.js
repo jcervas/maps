@@ -192,16 +192,21 @@ export function createView(opts) {
    * clipped to just past the box (so a zoomed-in file does not carry the
    * country), then the overlay -- labels, circles, the legend -- replayed
    * into a recording context. Coordinates are screen pixels to a tenth.
-   * opts: { background, skip: Set of layer ids, top: px above the map for a
-   * header, header(ctx, W), overlay: false to leave it out }. */
+   * opts: { background, skip: Set of layer ids, top / bottom: px above and
+   * below the map for a header and a footer, header(ctx, W, top),
+   * footer(ctx, W, y0, bottom), overlay: false to leave it out, frame:
+   * { W, H, transform } to draw another box than the screen's (a crop to a
+   * district), before: layers drawn under the view's own, seen(fill, f, L)
+   * for each shape's fill }. */
   function exportSVG(opts = {}) {
     readProjection();
     const T = theme();
     const pats = createPatterns();
-    const top = opts.top || 0;
-    const t = transform;
+    const top = opts.top || 0, bottom = opts.bottom || 0;
+    const fr = opts.frame || { W, H, transform };
+    const FW = fr.W, FH = fr.H, t = fr.transform;
     const m = 4;   // clipped this far outside the box; the frame clip hides the cut edges
-    const clip = d3.geoClipRectangle(-m, -m, W + m, H + m);
+    const clip = d3.geoClipRectangle(-m, -m, FW + m, FH + m);
     const zoomed = (out) => ({
       point(x, y) { out.point(x * t.k + t.x, y * t.k + t.y); },
       lineStart() { out.lineStart(); }, lineEnd() { out.lineEnd(); },
@@ -210,12 +215,12 @@ export function createView(opts) {
     });
     const pc = svgPath();
     const gp = d3.geoPath({ stream: (s) => projection.stream(zoomed(clip(s))) }, pc);
-    const v = onScreen();
+    const v = [-t.x / t.k, -t.y / t.k, (FW - t.x) / t.k, (FH - t.y) / t.k];
     const dOf = (f) => { gp(f); return pc.done(); };
     const parts = [], defs = [];
     let clips = 0;
     const named = new Map();
-    for (const L of layers) {
+    for (const L of [...(opts.before || []), ...layers]) {
       if (L.visible === false || !L.features || !L.features.length) continue;
       if (opts.skip && opts.skip.has(L.id)) continue;
       const blank = L.blank || T.nodata;
@@ -229,6 +234,7 @@ export function createView(opts) {
         if (!fill && !stroke && !L.blank) continue;
         const d = dOf(f);
         if (!d) continue;
+        if (opts.seen) opts.seen(fill || (L.blank ? blank : null), f, L);
         const sk = stroke && L.lineWidth > 0 ? stroke : null;
         strokes.add(sk ? paintAttr("stroke", sk, pats) : "");
         rows.push({ d, fill: fill || (L.blank ? blank : null), stroke: sk, a: L.alpha ? L.alpha(f) : 1 });
@@ -257,23 +263,30 @@ export function createView(opts) {
     // is in screen pixels).
     let over = "";
     if (opts.overlay !== false) {
-      const rec = createSvgCtx({ W, H, pats });
-      emit("overlay", { ctx: rec.ctx, dpr: 1, W, H, transform, projection, svg: true });
+      const rec = createSvgCtx({ W: FW, H: FH, pats });
+      emit("overlay", { ctx: rec.ctx, dpr: 1, W: FW, H: FH, transform: t, projection, svg: true });
       over = rec.markup();
     }
-    let head = "";
+    let head = "", foot = "";
     if (opts.header && top) {
-      const rec = createSvgCtx({ W, H: top, pats });
-      opts.header(rec.ctx, W, top);
+      const rec = createSvgCtx({ W: FW, H: top, pats });
+      opts.header(rec.ctx, FW, top);
       head = rec.markup();
     }
-    const bg = opts.background ? `<rect id="background" x="0" y="0" width="${W}" height="${H + top}"${paintAttr("fill", opts.background, pats)}/>` : "";
+    if (opts.footer && bottom) {
+      const rec = createSvgCtx({ W: FW, H: bottom, pats });
+      opts.footer(rec.ctx, FW, top + FH, bottom);
+      foot = rec.markup();
+    }
+    const TH = top + FH + bottom;
+    const bg = opts.background ? `<rect id="background" x="0" y="0" width="${FW}" height="${TH}"${paintAttr("fill", opts.background, pats)}/>` : "";
     return `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H + top}" viewBox="0 0 ${W} ${H + top}">` +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${FW}" height="${TH}" viewBox="0 0 ${FW} ${TH}">` +
       (opts.title ? `<title>${svgEsc(opts.title)}</title>` : "") +
-      `<defs><clipPath id="frame"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath>${pats.defs()}${defs.join("")}</defs>` +
+      `<defs><clipPath id="frame"><rect x="0" y="0" width="${FW}" height="${FH}"/></clipPath>${pats.defs()}${defs.join("")}</defs>` +
       bg + head +
-      `<g id="map"${top ? ` transform="translate(0,${top})"` : ""}><g id="map-shapes" clip-path="url(#frame)">${parts.join("")}</g>${over}</g>` +
+      `<g id="map"${top ? ` transform="translate(0,${top})"` : ""}><g id="map-shapes" clip-path="url(#frame)">${parts.join("")}</g>` +
+      `<g id="map-overlay" clip-path="url(#frame)">${over}</g></g>` + foot +
       `</svg>\n`;
   }
 

@@ -14,6 +14,7 @@
  * holding that tile as an image.
  */
 
+export const FONT_STACK = "'Libre Franklin', 'Franklin Gothic Medium', 'Franklin Gothic', Helvetica, Arial, sans-serif";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 /** A tenth of a pixel as a short number: 12 -> "1.2", -3 -> "-.3", 40 -> "4". */
@@ -83,6 +84,7 @@ export function svgPath(m = null) {
       ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath();
     },
     done() { const s = out.join(""); out = []; last = ""; return s; },
+    data() { return out.join(""); },
     get empty() { return !out.length; },
   };
   return ctx;
@@ -132,8 +134,9 @@ export function paintAttr(kind, c, pats, alpha = 1) {
 /** "700 11px 'Libre Franklin', sans-serif" as SVG font attributes. */
 function fontAttrs(font) {
   const m = /(?:(italic)\s+)?(?:(\d{3}|bold|normal)\s+)?(\d+(?:\.\d+)?)px(?:\/[^\s]+)?\s+(.+)$/.exec(font || "");
-  if (!m) return ` font-family="sans-serif" font-size="10"`;
-  const fam = m[4].replace(/"/g, "'");
+  if (!m) return ` font-family="${FONT_STACK}" font-size="10"`;
+  // The page's face, then the ones an editor without the web font has.
+  const fam = /Libre Franklin/.test(m[4]) ? FONT_STACK : m[4].replace(/"/g, "'");
   return ` font-family="${esc(fam)}" font-size="${+(+m[3]).toFixed(2)}"` +
     (m[2] && m[2] !== "normal" ? ` font-weight="${m[2] === "bold" ? 700 : m[2]}"` : "") +
     (m[1] ? ` font-style="italic"` : "");
@@ -235,7 +238,7 @@ export function createSvgCtx({ W, H, pats }) {
     path.__prefix = keep;
     boundM = st.m;
   }
-  function pathData() { const d = (path.__prefix || "") + path.done(); path.__prefix = ""; return d; }
+  function pathData() { return (path.__prefix || "") + path.data(); }
   function text(t, x, y, outline) {
     const m = st.m;
     const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f;

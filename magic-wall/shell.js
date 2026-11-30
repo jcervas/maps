@@ -21,7 +21,7 @@ import { createSources } from "./apps/sources.js";
 import { setTheme, setScale, themeKey } from "./core/theme.js";
 import { STATE_NAMES } from "./data/states.js";
 
-const BUILD = "2026-11-30e";
+const BUILD = "2026-11-30f";
 const CYCLE = "2024";
 const CYCLES = ["2026", "2025", "2024", "2022", "2020"];
 const BASELINES = ["pres-2024", "pres-2020"];
@@ -1015,8 +1015,9 @@ async function main() {
   el("svgBtn").addEventListener("click", () => {
     syncSvgBtn();
     if (el("svgBtn").disabled) { el("svgNote").textContent = el("svgBtn").title; return; }
+    // In the palette picked above (Light, Dark or Studio), as the map is.
     const r = app.exportSVG({ legend: el("svgLegend").checked, title: el("svgTitle").checked,
-                              light: el("svgLight").checked });
+                              fit: el("svgFit").checked });
     if (!r || r.error) { el("svgNote").textContent = (r && r.error) || "Could not draw the file."; return; }
     const blob = new Blob([r.svg], { type: "image/svg+xml" });
     const url = URL.createObjectURL(blob);

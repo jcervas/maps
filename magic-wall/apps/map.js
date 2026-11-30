@@ -11,7 +11,7 @@ import { getJSON } from "../core/fetch.js";
 import { stateProjection, fitProjection } from "../core/projection.js";
 import { innerPoint } from "../core/geom.js";
 import { layoutLabels, drawLabels, relaxLabels } from "../core/labels.js";
-import { theme, onThemeChange, setTheme, themeKey } from "../core/theme.js";
+import { theme, onThemeChange } from "../core/theme.js";
 import { ago } from "../data/freshness.js";
 import { stateName } from "../data/states.js";
 import { ballotText, createControlStrip, delegationStripHTML, ensureStyles, fitPopularIn } from "./seatbar.js";
@@ -6420,16 +6420,18 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const k = theme().scale || 1;
     const big = FONT(600, 12 * k), small = FONT(400, 11 * k);
     const numbers = obstacles.map((L) => [L.x - L.hw, L.y - L.hh, L.x + L.hw, L.y + L.hh]);
-    // The legend's corner and the buttons over the map stay clear.
-    const boxes = [[0, H - 150 * k, 240 * k, H]];
+    // The legend's corner and the buttons over the map stay clear -- on the
+    // page. A file has neither over its map.
+    const exporting = !!exportOpts;
+    const boxes = exporting ? [] : [[0, H - 150 * k, 240 * k, H]];
     const pr = pane.getBoundingClientRect();
-    for (const el of pane.children) {
+    for (const el of exporting ? [] : pane.children) {
       if (el === canvas || el === tip || el.hidden || !el.offsetWidth) continue;
       const r = el.getBoundingClientRect();
       boxes.push([r.left - pr.left - 4, r.top - pr.top - 4, r.right - pr.left + 4, r.bottom - pr.top + 4]);
     }
     // The docked card covers its corner.
-    if (tip.dataset.mode === "dock") {
+    if (!exporting && tip.dataset.mode === "dock") {
       const r = tip.getBoundingClientRect();
       boxes.push([r.left - pr.left - 4, r.top - pr.top - 4, r.right - pr.left + 4, r.bottom - pr.top + 4]);
     }
@@ -6447,6 +6449,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       // The state's biggest city is always named, over a district number if
       // need be: Philadelphia sits among four of them.
       hit = i === 0 ? (b) => overlaps(b, boxes) : (b) => overlaps(b, boxes) || overlaps(b, numbers);
+      // A file fitted to a district names only the towns in it.
+      if (exporting && exportOpts.within && !exportOpts.within.some((f) => d3.geoContains(f, c.ll))) continue;
       const pt = view.projection(c.ll);
       if (!pt) continue;
       const x = transform.applyX(pt[0]), y = transform.applyY(pt[1]);
@@ -6535,6 +6539,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       for (const f of unitsIn(focus) || []) {
         const m = DISTRICT_TIERS.has(f.properties.tier) && /-S?0*(\d+|AL)$/.exec(f.properties.id || "");
         if (!m || (soloCd && f.properties.id !== soloCd)) continue;
+        // In a file the title names the one district: no "7" mid-map.
+        if (svg && soloCd && exportOpts && exportOpts.title !== false) continue;
         const ll = anchorOf(f);
         const pt = ll && view.projection(ll);
         if (!pt) continue;
@@ -6552,13 +6558,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     numberBoxes = [];
     G("chiclets");
     if (chiclets()) drawChiclets(ctx, dpr, W, H, transform, focus ? [] : stateLabelBoxes);
-    if (svg) {
-      // The file's legend is the reader's choice in the menu, wherever the
-      // page's own legend is.
-      G("legend");
-      if (exportOpts && exportOpts.legend && ratingBar.hidden) drawLegend(ctx, dpr, W, H);
-      return;
-    }
+    // The file draws its own legend, below the map (drawExportLegend).
+    if (svg) return;
     if (bins.on) drawBins(ctx, dpr, W, H);
     syncRatingBar();
     legendBox = null;
@@ -6598,7 +6599,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   function exportCaption() {
     const cdId = districtMode() ? pinnedCd() : null;
     const cdM = cdId && /^([A-Z]{2})-(\w+)$/.exec(cdId);
+    const unit = !districtMode() && focus && zoomedUnit ? featureById(zoomedUnit) : null;
     const place = cdM ? `${stateName(cdM[1])} ${/^(AL|00)$/.test(cdM[2]) ? "at large" : `District ${Number(cdM[2])}`}`
+      : unit && unit.properties.name ? `${unit.properties.name}${unit.properties.tier === "county" && !/County|Parish|Borough|city/i.test(unit.properties.name) ? " County" : ""}, ${stateName(focus)}`
       : focus ? stateName(focus) : "United States";
     const race = districtMode() || !focus ? mode().label : blankState() ? `${mode().label} (no race)` : raceLabel(subject());
     const v = VARIABLES.find((x) => x.key === variable);
@@ -6626,42 +6629,268 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     return `magic-wall_${place}_${race}_${day}.svg`.replace(/[^a-z0-9_.-]/gi, "-");
   }
-  function drawExportHeader(ctx, W, cap) {
+
+  /* Fit to selection (the user, November 30, on a file that was 60% empty
+   * frame): the tapped district, else the county tapped twice, else the
+   * state, cropped to its box plus 6% and drawn at a design width of 960 px,
+   * so the type is a fair size against the shape. What it is: the shapes,
+   * and whether the land around it needs drawing (a district alone on the
+   * page otherwise floats, with stray state lines around it). */
+  function exportSelection() {
+    // Nationally, the country itself: the pane's empty bands go.
+    if (!focus) { const n = nationalFrame(); return n && n.length ? { features: n, context: false, nation: true } : null; }
+    if (districtMode() && pinnedCd()) {
+      const f = featureById(pinnedCd());
+      return f ? { features: [f], context: true } : null;
+    }
+    const lr = raceOf(raceId);
+    if (pinned && lr && LEGISLATURE.has(lr.office) && DISTRICT_TIERS.has(pinned.properties.tier)) {
+      return { features: [pinned], context: true };
+    }
+    if (zoomedUnit) {
+      const f = featureById(zoomedUnit);
+      if (f) return { features: [f], context: false };
+    }
+    if (pinned && pinned.properties.tier === "county") return { features: [pinned], context: false };
+    const st = focusOutline(focus);
+    return st && st.length ? { features: st, context: false } : null;
+  }
+  const FIT_W = 960;
+  function fitFrame(features) {
+    const b = d3.geoPath(view.projection).bounds({ type: "FeatureCollection", features });
+    const bw = b[1][0] - b[0][0], bh = b[1][1] - b[0][1];
+    if (!(bw > 0 && bh > 0)) return null;
+    const pad = 1.12;    // 6% each side
+    const W = FIT_W;
+    const H = Math.round(Math.max(0.6 * W, Math.min(1.35 * W, W * bh / bw)));
+    const k = Math.min(W / (bw * pad), H / (bh * pad));
+    const cx = (b[0][0] + b[1][0]) / 2, cy = (b[0][1] + b[1][1]) / 2;
+    return { W, H, transform: d3.zoomIdentity.translate(W / 2 - k * cx, H / 2 - k * cy).scale(k) };
+  }
+
+  /* The file's legend, in a band under the map, sized to the file: only
+   * what the file shows. On Circles, the parties' leads and three nested
+   * sample circles at the sizes drawn; on fill, the color scale; then the
+   * swatches whose fills are in the file, and the notes. */
+  function exportLegendSpec(seen) {
     const T = theme();
-    const k = T.scale || 1;
+    const L = legendSpec();
+    const hex = (c) => { const d = typeof c === "string" && d3.color(c); return d ? d.formatHex() : null; };
+    const circles = circlesOn() && circleMax > 0 && circleR > 0;
+    const keys = [];
+    for (const [label, fill] of L.keys) {
+      if (/^Circle area/.test(label)) continue;
+      // Called and not yet called are about whole races; a precinct or a
+      // county piece is colored by its own count either way.
+      if ((pctShown || piecesShown) && /^(Called|Not yet called|Full color: called)/.test(label)) continue;
+      // On a map of whole races, both keys when any race in the file is
+      // drawn muted (not yet called): matched against the muted colors the
+      // map has made, not one sample swatch.
+      if (label === "Called" || label === "Not yet called") {
+        const muted = [...pendingMemo.values()].some((c) => seen.colors.has(hex(c)));
+        if (muted) keys.push({ label, kind: "swatch", paint: fill });
+        continue;
+      }
+      if (fill === "text") { keys.push({ label, kind: "text" }); continue; }
+      if (fill === "arrow-dem" || fill === "arrow-rep") { if (arrowsOn()) keys.push({ label, kind: fill }); continue; }
+      if (fill === "flip") { if (seen.flip) keys.push({ label, kind: "flip" }); continue; }
+      const pat = fill === "hatch" ? hatchFill() : fill === "dots" ? dotFill() : fill === "uncont" ? uncontFill()
+        : fill === "redrawn" ? redrawnFill() : null;
+      if (pat) { if (seen.paints.has(pat)) keys.push({ label, kind: "swatch", paint: pat }); continue; }
+      if (fill === "partial") {
+        if ([...partialPats.values()].some((p) => seen.paints.has(p))) keys.push({ label, kind: "swatch", paint: partialFill(T.inkSoft) });
+        continue;
+      }
+      const h = hex(fill);
+      if (h && seen.colors.has(h)) keys.push({ label, kind: "swatch", paint: fill });
+    }
+    return {
+      title: circles ? "Vote lead" : L.title,
+      ramp: circles ? null : L.classes ? { classes: L.classes } : L.stops ? { stops: L.stops, ends: L.ends } : null,
+      circles: circles ? { R: circleR, max: circleMax, capped: circleCapped, parties: [...circleParties] } : null,
+      keys,
+    };
+  }
+  /** Lays out (and, with draw, draws) the legend from y0; returns its height. */
+  function drawExportLegend(ctx, spec, W, y0, s, draw) {
+    const T = theme();
+    const x0 = 16 * s, wmax = W - 32 * s;
+    let y = y0 + 10 * s;
+    const text = (t, x, yy, font, color, align = "left") => {
+      if (!draw) return;
+      ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "alphabetic";
+      ctx.fillText(t, x, yy);
+    };
+    const F = (w, px) => `${w} ${+(px * s).toFixed(2)}px "Libre Franklin", Helvetica, Arial, sans-serif`;
+    const measure = (t, font) => { ctx.font = font; return ctx.measureText(t).width; };
+    if (draw && ctx.svgGroup) ctx.svgGroup("legend");
+    y += 13 * s;
+    text(spec.title, x0, y, F(700, 13), T.ink);
+    y += 10 * s;
+    if (spec.ramp && spec.ramp.classes) {
+      const { colors, labels } = spec.ramp.classes;
+      const n = labels.length, cw = 34 * s, tw = 10 * s, bh = 11 * s;
+      const left = (i) => x0 + i * cw + (i > n + 1 ? tw - cw : 0);
+      const width = (i) => (i === n + 1 ? tw : cw);
+      if (draw) {
+        colors.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(left(i), y, width(i), bh); });
+        const end = left(colors.length - 1) + cw;
+        ctx.strokeStyle = T.baseedge; ctx.lineWidth = 1; ctx.strokeRect(x0, y, end - x0, bh);
+        labels.forEach((t, i) => {
+          text(t, left(n - i), y + bh + 13 * s, F(600, 11), T.inkSoft, "center");
+          text(t, left(n + 2 + i) + cw, y + bh + 13 * s, F(600, 11), T.inkSoft, "center");
+        });
+        text("0", left(n + 1) + tw / 2, y + bh + 13 * s, F(600, 11), T.inkSoft, "center");
+        text("R", x0, y + bh + 13 * s, F(700, 11), T.ink, "left");
+        text("D", end, y + bh + 13 * s, F(700, 11), T.ink, "right");
+      }
+      y += bh + 26 * s;
+    } else if (spec.ramp && spec.ramp.stops) {
+      const w = 240 * s, bh = 11 * s, nn = 48;
+      if (draw) {
+        for (let i = 0; i < nn; i++) { ctx.fillStyle = spec.ramp.stops(i / (nn - 1)); ctx.fillRect(x0 + (i * w) / nn, y, w / nn + 0.4, bh); }
+        const e = spec.ramp.ends || ["", "", ""];
+        text(e[0], x0, y + bh + 13 * s, F(600, 11), T.inkSoft, "left");
+        text(e[1], x0 + w / 2, y + bh + 13 * s, F(600, 11), T.inkSoft, "center");
+        text(e[2], x0 + w, y + bh + 13 * s, F(600, 11), T.inkSoft, "right");
+      }
+      y += bh + 26 * s;
+    }
+    if (spec.circles) {
+      const C = spec.circles;
+      // Party dots, then three nested circles sharing a bottom: full size
+      // and two rounder values under it, each labeled at its top.
+      let x = x0;
+      const name = { dem: "Democrat ahead", rep: "Republican ahead", other: "Other ahead" };
+      const order = ["dem", "rep", "other"];
+      const parties = C.parties.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+      const dy = y + 8 * s;
+      for (const [p, color] of parties) {
+        if (draw) {
+          ctx.beginPath(); ctx.arc(x + 6 * s, dy, 6 * s, 0, 2 * Math.PI);
+          ctx.fillStyle = color; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+          ctx.strokeStyle = T.paper; ctx.lineWidth = 1; ctx.stroke();
+        }
+        text(name[p], x + 16 * s, dy + 4 * s, F(600, 11.5), T.ink);
+        x += 16 * s + measure(name[p], F(600, 11.5)) + 18 * s;
+      }
+      const nice = (v) => { const e = Math.pow(10, Math.floor(Math.log10(v))); return Math.max(1, Math.round(v / e) * e); };
+      const full = Math.round(C.max);
+      const vals = [...new Set([full, nice(full / 4), nice(full / 20)])].filter((v) => v > 0).sort((a, b) => b - a);
+      const rOf = (v) => Math.max(1.5, C.R * Math.sqrt(v / C.max));
+      // In a row, largest first, each with its value beside it: circles a
+      // dozen pixels across are too small to nest and label legibly.
+      const big = rOf(vals[0]);
+      const base = y + Math.max(2 * big, 14 * s) + 4 * s;
+      let cx = x + 4 * s;
+      for (const v of vals) {
+        const r = rOf(v);
+        if (draw) {
+          ctx.beginPath(); ctx.arc(cx + r, base - r, r, 0, 2 * Math.PI);
+          ctx.fillStyle = T.inkSoft; ctx.globalAlpha = 0.25; ctx.fill(); ctx.globalAlpha = 1;
+          ctx.strokeStyle = T.inkSoft; ctx.lineWidth = 1; ctx.stroke();
+        }
+        const lbl = d3.format(",")(v);
+        text(lbl, cx + 2 * r + 5 * s, base - 2 * s, F(600, 11), T.inkSoft);
+        cx += 2 * r + 5 * s + measure(lbl, F(600, 11)) + 14 * s;
+      }
+      const capTxt = `Circle area: votes the leader is ahead by${C.capped ? "; the largest are capped" : ""}`;
+      text(capTxt, cx + 6 * s, base - 2 * s, F(400, 11), T.inkSoft);
+      y = base + 12 * s;
+    }
+    // Swatches flow left to right; notes each on a line of their own.
+    let x = x0;
+    const sw = 12 * s;
+    const swatches = spec.keys.filter((k) => k.kind !== "text");
+    if (swatches.length) {
+      y += 4 * s;
+      for (const k of swatches) {
+        const lw = measure(k.label, F(500, 11.5));
+        const kw = sw + 6 * s + lw + 18 * s;
+        if (x > x0 && x + kw > x0 + wmax) { x = x0; y += 20 * s; }
+        if (draw) {
+          if (k.kind === "flip") {
+            ctx.fillStyle = T.inkSoft; ctx.fillRect(x, y, sw, sw);
+            ctx.fillStyle = flipHash(); ctx.fillRect(x, y, sw, sw);
+          } else if (k.kind === "arrow-dem" || k.kind === "arrow-rep") {
+            const dem = k.kind === "arrow-dem";
+            arrow(ctx, x + 2 * s, y + sw, arrowLen(10), dem ? "dem" : "rep", dem ? T.dem : T.rep, s);
+          } else {
+            ctx.fillStyle = k.paint; ctx.fillRect(x, y, sw, sw);
+            ctx.strokeStyle = T.baseedge; ctx.lineWidth = 1; ctx.strokeRect(x, y, sw, sw);
+          }
+        }
+        text(k.label, x + sw + 6 * s, y + sw - 1.5 * s, F(500, 11.5), T.ink);
+        x += kw;
+      }
+      y += sw + 10 * s;
+    }
+    for (const k of spec.keys.filter((k) => k.kind === "text")) {
+      y += 15 * s;
+      text(k.label, x0, y, F(400, 11), T.inkSoft);
+    }
+    return y - y0 + 14 * s;
+  }
+  function drawExportHeader(ctx, W, cap, s) {
+    const T = theme();
     ctx.svgGroup("title");
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
     ctx.fillStyle = T.ink;
-    ctx.font = FONT(700, 15);
-    ctx.fillText(cap.title, 12 * k, 22 * k);
+    ctx.font = `700 ${+(19 * s).toFixed(2)}px "Libre Franklin", Helvetica, Arial, sans-serif`;
+    ctx.fillText(cap.title, 16 * s, 30 * s);
     ctx.fillStyle = T.inkSoft;
-    ctx.font = FONT(400, 11);
-    ctx.fillText(cap.note, 12 * k, 39 * k);
+    ctx.font = `400 ${+(11.5 * s).toFixed(2)}px "Libre Franklin", Helvetica, Arial, sans-serif`;
+    ctx.fillText(cap.note, 16 * s, 50 * s);
   }
-  /** { svg, name } or { error }. o: { legend, title, light }. */
+  /** { svg, name } or { error }. o: { legend, title, fit }. In the palette
+   *  picked in Display, whatever it is (the user, November 30: "I downloaded
+   *  under studio but the output is light mode"). */
   function exportSVG(o = {}) {
     const why = exportBlocked();
     if (why) return { error: why };
-    const prev = document.documentElement.getAttribute("data-theme");
-    const swap = o.light !== false && themeKey() !== "light";
+    const T = theme();
     const cap = exportCaption();
-    exportOpts = o;
+    const sel = o.fit !== false ? exportSelection() : null;
+    const frame = sel ? fitFrame(sel.features) : null;
+    const FW = frame ? frame.W : view.size.W;
+    const s = Math.max(1, Math.min(1.8, FW / 900));
+    exportOpts = { ...o, within: frame && !sel.nation ? sel.features : null };
     try {
-      // The palette for the file: layers capture their colors when built,
-      // so they are built again under it, and once more after.
-      if (swap) { setTheme("light"); view.setLayers(layers()); }
-      const T = theme();
-      const top = o.title === false ? 0 : Math.round(50 * (T.scale || 1));
-      const svg = view.exportSVG({
-        background: T.paper, skip: new Set(["hover", "press"]), top, title: cap.title,
-        header: top ? (ctx, W) => drawExportHeader(ctx, W, cap) : null,
+      // The land around a district, in a quiet neutral with its county
+      // lines, so the district does not float on the paper.
+      const before = frame && sel.context ? [{
+        id: "context", svgId: "context-land", features: countiesByState.get(focus) || [],
+        fill: () => d3.interpolateRgb(T.paper, T.ink)(0.07),
+        stroke: () => d3.interpolateRgb(T.paper, T.ink)(0.24), lineWidth: 0.6,
+      }] : [];
+      const seen = { colors: new Set(), paints: new Set(), flip: false };
+      const top = o.title === false ? 0 : Math.round(62 * s);
+      const run = (bottom, footer) => view.exportSVG({
+        background: T.paper, skip: new Set(["hover", "press"]), top, bottom, frame, before, title: cap.title,
+        header: top ? (ctx, W) => drawExportHeader(ctx, W, cap, s) : null,
+        footer,
+        seen: footer ? null : (fill, f, L) => {
+          if (L.id === "flip-hash") { if (fill) seen.flip = true; return; }
+          if (L.id !== "data" || !fill) return;
+          // Under precincts or pieces, the district's own fill is hidden.
+          const t = f.properties.tier;
+          if ((pctShown && t !== "precinct") || (piecesShown && t !== "cdpiece")) return;
+          if (typeof fill === "string") { const d = d3.color(fill); if (d) seen.colors.add(d.formatHex()); }
+          else seen.paints.add(fill);
+        },
       });
+      if (o.legend === false) return { svg: run(0, null), name: exportName() };
+      // Once to see which fills the file has (and size the circles), then
+      // with the legend sized for them.
+      run(0, null);
+      const spec = exportLegendSpec(seen);
+      const mctx = document.createElement("canvas").getContext("2d");
+      const bottom = Math.ceil(drawExportLegend(mctx, spec, FW, 0, s, false));
+      const svg = run(bottom, (ctx, W, y0) => drawExportLegend(ctx, spec, W, y0, s, true));
       return { svg, name: exportName() };
     } finally {
       exportOpts = null;
-      if (swap) setTheme(prev);
-      view.setLayers(layers());
       view.render();
     }
   }
@@ -6761,6 +6990,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   /** The vote lead on each county piece drawn, as a circle whose area is
    *  the lead, scaled to the biggest lead on the map; biggest first so a
    *  small one sits on top of a big neighbor. */
+  let circleR = 0;                    // full-size radius of the last circles drawn
+  let circleParties = new Map();      // party -> color of the last circles drawn
   let circleCapped = false;          // precinct leads past 1.5x full size, drawn capped
   let circleMax = 0;                // the biggest lead drawn, for the legend
   /** An arrow's length in pixels for a swing of `pts`, capped. */
@@ -6847,6 +7078,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     circleMax = pctShown ? Math.max(1, d3.quantile(leads, 0.95)) : leads[leads.length - 1];
     circleCapped = pctShown && leads[leads.length - 1] > circleMax * 2.25;
     const R = (pctShown ? 13 : 30) * k;
+    circleR = R;
+    circleParties = new Map(seen.map((d) => [d.party === "dem" || d.party === "rep" ? d.party : "other", d.color]));
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     seen.sort((a, b) => b.lead - a.lead);
