@@ -21,7 +21,7 @@ import { createSources } from "./apps/sources.js";
 import { setTheme, setScale, themeKey } from "./core/theme.js";
 import { STATE_NAMES } from "./data/states.js";
 
-const BUILD = "2026-11-30d";
+const BUILD = "2026-11-30e";
 const CYCLE = "2024";
 const CYCLES = ["2026", "2025", "2024", "2022", "2020"];
 const BASELINES = ["pres-2024", "pres-2020"];
@@ -996,6 +996,40 @@ async function main() {
     el("displayBtn").setAttribute("aria-expanded", String(open));
   }
   el("displayBtn").addEventListener("click", () => setDisplay(el("displayPop").hidden));
+
+  /* Download SVG (the user, November 30: "download the map extent as a svg
+   * with an option to include the legend"): the map as it is on screen,
+   * drawn again as vectors by the map app (apps/map.js exportSVG). Off, with
+   * the reason as its tooltip, where it cannot draw that: the Table or the
+   * boards in front, Split, Seats as Bins or Histogram. */
+  function svgBlocked() {
+    if (el("stage").hidden) return "Download draws the map: switch to Map first.";
+    return app.exportBlocked ? app.exportBlocked() : "Not available.";
+  }
+  function syncSvgBtn() {
+    const why = svgBlocked();
+    el("svgBtn").disabled = !!why;
+    el("svgBtn").title = why || "The map as it is on screen, as an SVG file";
+  }
+  el("displayBtn").addEventListener("click", () => { syncSvgBtn(); el("svgNote").textContent = ""; });
+  el("svgBtn").addEventListener("click", () => {
+    syncSvgBtn();
+    if (el("svgBtn").disabled) { el("svgNote").textContent = el("svgBtn").title; return; }
+    const r = app.exportSVG({ legend: el("svgLegend").checked, title: el("svgTitle").checked,
+                              light: el("svgLight").checked });
+    if (!r || r.error) { el("svgNote").textContent = (r && r.error) || "Could not draw the file."; return; }
+    const blob = new Blob([r.svg], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = r.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const kb = blob.size / 1024;
+    el("svgNote").textContent = `${r.name} (${kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(kb))} KB`})`;
+  });
   document.addEventListener("pointerdown", (ev) => {
     if (!el("displayPop").hidden && !ev.target.closest(".display-menu")) setDisplay(false);
   });

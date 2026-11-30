@@ -21,11 +21,19 @@ import { boundsTransformFor, snapshot, crossFade, animateZoomTo } from "./zoom.j
 import { morphPlan, runMorph } from "./morph.js";
 import { theme, onThemeChange } from "./theme.js";
 import { attachGestures } from "./input.js";
+import { svgPath, createSvgCtx, createPatterns, paintAttr, svgEsc } from "./svgctx.js";
 
 export function createView(opts) {
   const stage = opts.stage;
   const cv = opts.canvas;
   const ctx = cv.getContext("2d");
+  // A pattern keeps its tile, so Download SVG can write it as an SVG pattern.
+  const nativePattern = ctx.createPattern.bind(ctx);
+  ctx.createPattern = (img, rep) => {
+    const p = nativePattern(img, rep);
+    if (p) p.__src = img;
+    return p;
+  };
   const picker = new PickBuffer();
   const fadeCanvas = document.createElement("canvas");
   // Capped at 2: beyond that the pixels cost more than they show, and the
@@ -177,6 +185,96 @@ export function createView(opts) {
     }
     ctx.globalAlpha = 1;
     if (L.clip) ctx.restore();
+  }
+
+  /* What is on screen as SVG: the same projection, zoom and pan, cut to the
+   * canvas box. Each layer is a <g> named by its svgId (or id), its shapes
+   * clipped to just past the box (so a zoomed-in file does not carry the
+   * country), then the overlay -- labels, circles, the legend -- replayed
+   * into a recording context. Coordinates are screen pixels to a tenth.
+   * opts: { background, skip: Set of layer ids, top: px above the map for a
+   * header, header(ctx, W), overlay: false to leave it out }. */
+  function exportSVG(opts = {}) {
+    readProjection();
+    const T = theme();
+    const pats = createPatterns();
+    const top = opts.top || 0;
+    const t = transform;
+    const m = 4;   // clipped this far outside the box; the frame clip hides the cut edges
+    const clip = d3.geoClipRectangle(-m, -m, W + m, H + m);
+    const zoomed = (out) => ({
+      point(x, y) { out.point(x * t.k + t.x, y * t.k + t.y); },
+      lineStart() { out.lineStart(); }, lineEnd() { out.lineEnd(); },
+      polygonStart() { out.polygonStart(); }, polygonEnd() { out.polygonEnd(); },
+      sphere() { if (out.sphere) out.sphere(); },
+    });
+    const pc = svgPath();
+    const gp = d3.geoPath({ stream: (s) => projection.stream(zoomed(clip(s))) }, pc);
+    const v = onScreen();
+    const dOf = (f) => { gp(f); return pc.done(); };
+    const parts = [], defs = [];
+    let clips = 0;
+    const named = new Map();
+    for (const L of layers) {
+      if (L.visible === false || !L.features || !L.features.length) continue;
+      if (opts.skip && opts.skip.has(L.id)) continue;
+      const blank = L.blank || T.nodata;
+      const rows = [];
+      const strokes = new Set();
+      for (const f of L.features) {
+        const e = entry(f);
+        if (off(e.b, v)) continue;
+        const fill = L.fill ? L.fill(f) : null;
+        const stroke = typeof L.stroke === "function" ? L.stroke(f) : L.stroke;
+        if (!fill && !stroke && !L.blank) continue;
+        const d = dOf(f);
+        if (!d) continue;
+        const sk = stroke && L.lineWidth > 0 ? stroke : null;
+        strokes.add(sk ? paintAttr("stroke", sk, pats) : "");
+        rows.push({ d, fill: fill || (L.blank ? blank : null), stroke: sk, a: L.alpha ? L.alpha(f) : 1 });
+      }
+      if (!rows.length) continue;
+      // One stroke for the whole layer goes on the group, not on each shape.
+      const one = strokes.size === 1 ? [...strokes][0] : null;
+      const sw = L.lineWidth > 0 ? ` stroke-width="${+L.lineWidth.toFixed(2)}" stroke-linejoin="round"` : "";
+      const body = rows.map((r) => `<path d="${r.d}"` +
+        (r.fill ? paintAttr("fill", r.fill, pats, r.a) : (one === null || one ? ` fill="none"` : "")) +
+        (one === null && r.stroke ? paintAttr("stroke", r.stroke, pats) : "") + "/>").join("");
+      let cp = "";
+      if (L.clip && L.clip.length) {
+        const id = `clip-${++clips}`;
+        defs.push(`<clipPath id="${id}"><path d="${L.clip.map(dOf).join("")}"/></clipPath>`);
+        cp = ` clip-path="url(#${id})"`;
+      }
+      let gid = (typeof L.svgId === "function" ? L.svgId() : L.svgId) || L.id;
+      const n = (named.get(gid) || 0) + 1;
+      named.set(gid, n);
+      if (n > 1) gid = `${gid}-${n}`;
+      const fillNone = rows.every((r) => !r.fill) ? ` fill="none"` : "";
+      parts.push(`<g id="${svgEsc(gid)}"${cp}${fillNone}${one ? one + sw : one === "" ? "" : sw}>${body}</g>`);
+    }
+    // The overlay, drawn as the canvas draws it, into SVG (dpr 1: the file
+    // is in screen pixels).
+    let over = "";
+    if (opts.overlay !== false) {
+      const rec = createSvgCtx({ W, H, pats });
+      emit("overlay", { ctx: rec.ctx, dpr: 1, W, H, transform, projection, svg: true });
+      over = rec.markup();
+    }
+    let head = "";
+    if (opts.header && top) {
+      const rec = createSvgCtx({ W, H: top, pats });
+      opts.header(rec.ctx, W, top);
+      head = rec.markup();
+    }
+    const bg = opts.background ? `<rect id="background" x="0" y="0" width="${W}" height="${H + top}"${paintAttr("fill", opts.background, pats)}/>` : "";
+    return `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H + top}" viewBox="0 0 ${W} ${H + top}">` +
+      (opts.title ? `<title>${svgEsc(opts.title)}</title>` : "") +
+      `<defs><clipPath id="frame"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath>${pats.defs()}${defs.join("")}</defs>` +
+      bg + head +
+      `<g id="map"${top ? ` transform="translate(0,${top})"` : ""}><g id="map-shapes" clip-path="url(#frame)">${parts.join("")}</g>${over}</g>` +
+      `</svg>\n`;
   }
 
   function render() {
@@ -365,6 +463,7 @@ export function createView(opts) {
     transitionTo, setProjection, cancelAnimations, extentBox,
     setLayers(next) { layers = next; picker.dirty = true; },
     getLayers() { return layers; },
+    exportSVG,
     /** Tween to a transform -- a preset, or back to the full frame. */
     animateTo(t, duration = 650) {
       // Never over a projection morph: cancelling one before it settles

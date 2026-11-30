@@ -464,6 +464,14 @@ tr.editor td { background: var(--accent-soft); text-align: left; }
 }
 .display-pop[hidden] { display: none; }
 .display-pop .field > span:first-child { min-width: 4.4rem; }
+/* Download SVG: the button, then its options under it. */
+.display-pop .svg-field { align-items: flex-start; }
+.svg-dl { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
+.svg-dl label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.86rem; cursor: pointer; }
+.svg-dl input { margin: 0; accent-color: var(--ink); }
+.svg-dl button:disabled { opacity: 0.45; cursor: not-allowed; }
+.svg-note { font-size: 0.78rem; color: var(--ink-soft); max-width: 15rem; }
+.svg-note:empty { display: none; }
 :root[data-theme="studio"] .display-pop { border-color: #fff; }
 
 /* "Saved to 3" after shift + a number key, then empty (shell.js flash). */

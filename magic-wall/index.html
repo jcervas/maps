@@ -133,6 +133,17 @@ permalink: /magic-wall/
           <button data-labels="off" aria-pressed="false">Off</button>
         </div>
       </div>
+      <!-- The map on screen as a vector file (the user, November 30). -->
+      <div class="field svg-field">
+        <span>Download</span>
+        <div class="svg-dl">
+          <button id="svgBtn" type="button" title="The map as it is on screen, as an SVG file">Download SVG</button>
+          <label><input type="checkbox" id="svgLegend" checked> Include legend</label>
+          <label><input type="checkbox" id="svgTitle" checked> Include title and source</label>
+          <label><input type="checkbox" id="svgLight" checked> Light palette</label>
+          <span class="svg-note" id="svgNote" aria-live="polite"></span>
+        </div>
+      </div>
     </div>
   </div>
   <button id="updatesBtn" aria-pressed="false" aria-controls="updates" title="Latest updates: new numbers as they arrive (N)">Updates</button>
@@ -222,13 +233,13 @@ permalink: /magic-wall/
      with BUILD in shell.js. -->
 <script>
 (function () {
-  var BUILD = "2026-11-30d";
+  var BUILD = "2026-11-30e";
   var MODULES = [
     "apps/battle.js", "apps/boards.js", "apps/calls.js", "apps/map.js",
     "apps/seatbar.js", "apps/sources.js", "apps/table.js",
     "apps/telestrate.js", "apps/updates.js", "core/fetch.js", "core/geo.js",
     "core/geom.js", "core/input.js", "core/labels.js", "core/morph.js",
-    "core/pick.js", "core/projection.js", "core/theme.js", "core/view.js",
+    "core/pick.js", "core/projection.js", "core/svgctx.js", "core/theme.js", "core/view.js",
     "core/zoom.js", "data/calls.js", "data/district_pres.js", "data/pres_2024_cd_votes.js",
     "data/freshness.js", "data/overrides.js", "data/poller.js",
     "data/presets.js", "data/ratings.js", "data/replay.js", "data/seats.js",

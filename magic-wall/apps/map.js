@@ -11,7 +11,7 @@ import { getJSON } from "../core/fetch.js";
 import { stateProjection, fitProjection } from "../core/projection.js";
 import { innerPoint } from "../core/geom.js";
 import { layoutLabels, drawLabels, relaxLabels } from "../core/labels.js";
-import { theme, onThemeChange } from "../core/theme.js";
+import { theme, onThemeChange, setTheme, themeKey } from "../core/theme.js";
 import { ago } from "../data/freshness.js";
 import { stateName } from "../data/states.js";
 import { ballotText, createControlStrip, delegationStripHTML, ensureStyles, fitPopularIn } from "./seatbar.js";
@@ -770,10 +770,22 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
    * from it; see shapeChoices. */
   function pickShapes(v) {
     if (!shapeChoices().includes(v) || v === shapesNow()) return;
+    // The district tapped and zoomed to stays tapped and zoomed to, on the
+    // lines or the cartogram: its cells share the districts' ids. Clearing
+    // it here lost the precincts, and the Units switch with them, after
+    // Cartogram and back (the user, November 30: "my precicnt option goes
+    // away after cartogram is switched on then off").
+    const keep = { cd: pinnedCd(), zoomed: zoomedCd, unit: zoomedUnit };
     shapes = v;
     try { localStorage.setItem("mw.shapes", shapes); } catch (_) { /* private window */ }
     hovered = null;
     pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
+    changed();
+    const f = focus && keep.cd ? featureById(keep.cd) : null;
+    if (!f) return;
+    pinned = f;
+    zoomedCd = keep.zoomed === keep.cd ? keep.cd : null;
+    zoomedUnit = keep.unit;
     changed();
   }
   const shapesBtn = document.createElement("div");
@@ -3671,7 +3683,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     return [
       // The country's fill goes behind the data; its borders go over it.
       { id: "nation-fill", features: rest, fill: () => T.basefill },
-      { id: "data", features: pctShown ? [...shownCds, ...pcts] : piecesShown ? [...shownCds, ...pieces] : data,
+      { id: "data", svgId: () => (pctShown ? "precincts" : piecesShown ? "county-pieces" : dataLayerName(cd)), features: pctShown ? [...shownCds, ...pcts] : piecesShown ? [...shownCds, ...pieces] : data,
         fill, blank: T.nodata, pick: true,
         // Inside a state the unit boundary is structure and always draws;
         // at national zoom 3,143 hairlines are noise until zoomed in. 435
@@ -3699,17 +3711,17 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         },
         lineWidth: pctShown ? 0.25 : circleGround ? 1 : focus ? (districtMode() ? 1 : 0.5) : cd ? 0.4 : 0.3 },
       // Over the county pieces, the districts they make up.
-      { id: "piece-districts", features: piecesShown ? shownCds : [], stroke: () => T.ink, lineWidth: 1.6 },
+      { id: "piece-districts", svgId: "district-lines", features: piecesShown ? shownCds : [], stroke: () => T.ink, lineWidth: 1.6 },
       // Over the precincts, the counties (the user, November 30: "show the
       // county borders when showing precincts"), from the full-detail file
       // the precincts are clipped to, so the lines meet; thin and quiet, but
       // over the 0.25 px precinct lines. In a district view only inside it.
-      { id: "precinct-county-halo", features: pctShown ? pctCounties() : [], stroke: () => countyHalo,
+      { id: "precinct-county-halo", svgId: "county-lines-halo", features: pctShown ? pctCounties() : [], stroke: () => countyHalo,
         lineWidth: 3.4, clip: soloCd ? shownCds : null },
-      { id: "precinct-counties", features: pctShown ? pctCounties() : [], stroke: () => countyEdge,
+      { id: "precinct-counties", svgId: "county-lines", features: pctShown ? pctCounties() : [], stroke: () => countyEdge,
         lineWidth: 1.5, clip: soloCd ? shownCds : null },
       // Then the districts (or other units, not counties) they sit in.
-      { id: "precinct-units", features: pctShown && (districtMode() || tierOf(focus) !== "county") ? shownCds : [],
+      { id: "precinct-units", svgId: () => (districtMode() ? "district-lines" : "unit-lines"), features: pctShown && (districtMode() || tierOf(focus) !== "county") ? shownCds : [],
         stroke: () => T.ink, lineWidth: districtMode() ? 2.4 : 0.9 },
       { id: "old-lines", features: oldLines(), stroke: () => T.ink, lineWidth: focus ? 1 : 0.5 },
       // On the cartogram the states are islands of hatched cells, and a
@@ -3718,7 +3730,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       // district lines.
       // Not over county pieces: the stripes would hide their colors, and the
       // readout still says flip.
-      { id: "flip-hash", features: piecesShown || pctShown ? [] : flips, fill: (f) => (flipOf(cellFor(f)) ? flipHash() : null) },
+      { id: "flip-hash", svgId: "flip-hatching", features: piecesShown || pctShown ? [] : flips, fill: (f) => (flipOf(cellFor(f)) ? flipHash() : null) },
       { id: "state-lines", features: outlines,
         // A theme may fix the state-line color (--stateline: white in dark
         // and Studio, the user's call, November 3, 2026); otherwise it
@@ -3726,7 +3738,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         stroke: () => T.stateline ||
           (chiclets() || cartoNational() ? T.ink : focus ? T.baseedge : atState ? T.baseedge : T.baseline),
         lineWidth: cartoNational() ? 1.6 : focus ? 1.2 : chiclets() ? 1 : atState ? 0.8 : 0.7 },
-      { id: "nation-line", features: rest, stroke: () => T.baseedge,
+      { id: "nation-line", svgId: "nation-outline", features: rest, stroke: () => T.baseedge,
         lineWidth: 1 },
       // Thick enough to read against the unit lines under it: inside a state
       // district lines are 1 px, the same color as this one over a dotted
@@ -6479,14 +6491,20 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     }
     ctx.restore();
   }
-  view.on("overlay", ({ ctx, dpr, W, H, transform }) => {
+  view.on("overlay", ({ ctx, dpr, W, H, transform, svg }) => {
     if (!geo) return;
     const T = theme();
-    if (applyNarrow()) requestAnimationFrame(() => { syncButtons(); syncStrip(); if (!focus) changed(); });
-    sizeStage();
+    // Download SVG replays this into a recording context (svg): each part
+    // in its own named group, and nothing here that changes the page.
+    const G = (id) => { if (ctx.svgGroup) ctx.svgGroup(id); };
+    if (!svg && applyNarrow()) requestAnimationFrame(() => { syncButtons(); syncStrip(); if (!focus) changed(); });
+    if (!svg) sizeStage();
     circleMax = 0;
+    G("circles");
     if (focus && circlesOn() && binsCover() < 0.5) drawLeadCircles(ctx, dpr, W, H, transform);
+    G("arrows");
     if (arrowsOn() && binsCover() < 0.5) drawSwingArrows(ctx, dpr, W, H, transform);
+    G("labels");
     stateLabelBoxes = [];
     if (!labelsOn) {
       // No labels: nothing to draw, nothing for chiclets or city names to avoid.
@@ -6529,9 +6547,18 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       numberBoxes = layoutLabels(ctx, items, { x: 0, y: 0, w: W, h: H }, FONT(600, 11));
       drawLabels(ctx, numberBoxes, dpr, FONT(600, 11), T.ink, T.paper);
     }
+    G("city-labels");
     if (focus && labelsOn && binsCover() < 0.5) drawCities(ctx, dpr, W, H, transform, numberBoxes);
     numberBoxes = [];
+    G("chiclets");
     if (chiclets()) drawChiclets(ctx, dpr, W, H, transform, focus ? [] : stateLabelBoxes);
+    if (svg) {
+      // The file's legend is the reader's choice in the menu, wherever the
+      // page's own legend is.
+      G("legend");
+      if (exportOpts && exportOpts.legend && ratingBar.hidden) drawLegend(ctx, dpr, W, H);
+      return;
+    }
     if (bins.on) drawBins(ctx, dpr, W, H);
     syncRatingBar();
     legendBox = null;
@@ -6542,6 +6569,102 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     if (titleOn) drawTitle(ctx, dpr);
     fitWatch(transform);
   });
+
+  /* ---------------------------------------------------------- Download SVG */
+
+  /* The map on screen as an SVG file (the user, November 30: "download the
+   * map extent as a svg with an option to include the legend"). The view
+   * writes the layers and replays the overlay (core/view.js exportSVG); this
+   * names the groups, adds a title band, and by default draws it in the
+   * light palette whatever the page is in, so the file prints. */
+  let exportOpts = null;
+  function dataLayerName(cd) {
+    if (focus) return { county: "counties", town: "towns", cd: "districts", district: "districts",
+                        "senate-district": "districts" }[tierOf(focus)] || "units";
+    if (cartoNational()) return "cartogram";
+    return cd ? "districts" : stateLevel() ? "states" : "counties";
+  }
+  /** Why Download SVG cannot run now, or null. */
+  function exportBlocked() {
+    if (split) return "Download works on one map: turn off Split first.";
+    if (bins.on) return "Download draws the map: switch Seats back to Map first.";
+    if (!geo) return "The map is still loading.";
+    if (morphing()) return "The map is still moving: try again in a moment.";
+    return null;
+  }
+  const plain = (h) => String(h).replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">").replace(/&quot;/g, '"');
+  /** { title, note }: the place and race, then the as-of time and source. */
+  function exportCaption() {
+    const cdId = districtMode() ? pinnedCd() : null;
+    const cdM = cdId && /^([A-Z]{2})-(\w+)$/.exec(cdId);
+    const place = cdM ? `${stateName(cdM[1])} ${/^(AL|00)$/.test(cdM[2]) ? "at large" : `District ${Number(cdM[2])}`}`
+      : focus ? stateName(focus) : "United States";
+    const race = districtMode() || !focus ? mode().label : blankState() ? `${mode().label} (no race)` : raceLabel(subject());
+    const v = VARIABLES.find((x) => x.key === variable);
+    const title = [place, race, v && variable !== "margin" ? v.label : null].filter(Boolean).join(" · ");
+    let c = null;
+    try {
+      const pin = cdId && featureById(cdId);
+      if (pin) c = cellFor(pin, false);
+      else if (focus && raceId) c = statewideCellFor(raceId);
+      else if (focus && !districtMode() && !blankState()) c = baselineStateCell(focus);
+    } catch (_) { c = null; }
+    const rows = c ? sourceRows(c).map(([k, val]) => `${k}: ${plain(val).replace(/\s*\([^)]*\bago\)/, "")}`) : [];
+    // A baseline map with nothing picked (President 2024 nationally): its source.
+    if (!rows.length && !districtMode() && !raceId && !blankState() && store.baseline(subject())) {
+      rows.push(`Source: ${plain(store.baselineLabel(subject()))}`);
+    }
+    const made = new Date().toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+    return { title, note: [...rows, `Magic Wall, downloaded ${made}`].join(" · ") };
+  }
+  function exportName() {
+    const cdId = districtMode() ? pinnedCd() : null;
+    const place = cdId ? cdId.toLowerCase() : focus ? focus.toLowerCase() : "us";
+    const race = raceId && !raceAuto ? raceId : modeKey;
+    const d = new Date();
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return `magic-wall_${place}_${race}_${day}.svg`.replace(/[^a-z0-9_.-]/gi, "-");
+  }
+  function drawExportHeader(ctx, W, cap) {
+    const T = theme();
+    const k = T.scale || 1;
+    ctx.svgGroup("title");
+    ctx.textBaseline = "alphabetic";
+    ctx.textAlign = "left";
+    ctx.fillStyle = T.ink;
+    ctx.font = FONT(700, 15);
+    ctx.fillText(cap.title, 12 * k, 22 * k);
+    ctx.fillStyle = T.inkSoft;
+    ctx.font = FONT(400, 11);
+    ctx.fillText(cap.note, 12 * k, 39 * k);
+  }
+  /** { svg, name } or { error }. o: { legend, title, light }. */
+  function exportSVG(o = {}) {
+    const why = exportBlocked();
+    if (why) return { error: why };
+    const prev = document.documentElement.getAttribute("data-theme");
+    const swap = o.light !== false && themeKey() !== "light";
+    const cap = exportCaption();
+    exportOpts = o;
+    try {
+      // The palette for the file: layers capture their colors when built,
+      // so they are built again under it, and once more after.
+      if (swap) { setTheme("light"); view.setLayers(layers()); }
+      const T = theme();
+      const top = o.title === false ? 0 : Math.round(50 * (T.scale || 1));
+      const svg = view.exportSVG({
+        background: T.paper, skip: new Set(["hover", "press"]), top, title: cap.title,
+        header: top ? (ctx, W) => drawExportHeader(ctx, W, cap) : null,
+      });
+      return { svg, name: exportName() };
+    } finally {
+      exportOpts = null;
+      if (swap) setTheme(prev);
+      view.setLayers(layers());
+      view.render();
+    }
+  }
 
   /* Where each state's label goes on the cartogram: just outside its box,
    * above first, then beside, below and at the corners, then the same a
@@ -7223,6 +7346,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     setNationalRace(key) { api.setRaceMode(key); },
     /** The national race mode's key, for presets. */
     nationalRace() { return modeKey; },
+    exportSVG,
+    exportBlocked,
     setRace(id) {
       raceId = id || null;
       raceAuto = false;
