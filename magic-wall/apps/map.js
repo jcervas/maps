@@ -14,7 +14,7 @@ import { layoutLabels, drawLabels, relaxLabels } from "../core/labels.js";
 import { theme, onThemeChange } from "../core/theme.js";
 import { ago } from "../data/freshness.js";
 import { stateName } from "../data/states.js";
-import { ballotText, createControlStrip, ensureStyles } from "./seatbar.js";
+import { ballotText, createControlStrip, delegationStripHTML, ensureStyles, fitPopularIn } from "./seatbar.js";
 import { CHAMBER_TITLES, ALL_CHAMBERS } from "../data/seats.js";
 import { ratingFor, legLabel, ratingSource, parseRating, RATINGS, LEG_RATINGS } from "../data/ratings.js";
 import { DISTRICT_PRES_2024 } from "../data/district_pres.js";
@@ -906,6 +906,12 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   const stripInPane = !stripHost;
   if (stripHost) stripHost.insertBefore(stripBox, readout);
   else pane.appendChild(stripBox);
+  // The aside's own strips (a state's delegation) refit their vote line
+  // when the aside changes width.
+  if (readout && typeof ResizeObserver === "function") {
+    let w = 0;
+    new ResizeObserver(() => { if (readout.clientWidth !== w) { w = readout.clientWidth; fitPopularIn(readout); } }).observe(readout);
+  }
   /** The bar sits over the map (a split screen's right panel only). */
   const stripOver = () => stripInPane && !stripBox.hidden;
   // Seats: the map, or every seat of the chamber in three bins (see bins).
@@ -1895,15 +1901,24 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
    * Democrats) counts toward that party. Blank and void lines are not
    * votes; anyone else is a muted note at 2% or more. "" with no votes. */
   const NOT_VOTES = /^(blank|void|over|under)/i;
-  function partyVoteRow(list) {
-    const n = { dem: 0, rep: 0, other: 0 };
-    for (const { votes, race } of list) {
-      if (!votes) continue;
+  function partyVoteSums(list) {
+    const n = { dem: 0, rep: 0, other: 0, seats: 0, oneSided: 0 };
+    for (const { votes, race, called } of list) {
+      // Called with no count (Florida prints none for an unopposed seat):
+      // uncontested, as data/seats.js popularVote counts it.
+      if (!votes) { if (called) n.oneSided += 1; continue; }
       const t = store.partyTotals(votes, race);
       let blank = 0;
       for (const k in votes) if (NOT_VOTES.test(k)) blank += Number(votes[k]) || 0;
-      n.dem += t.dem; n.rep += t.rep; n.other += Math.max(0, t.other - blank);
+      const o = Math.max(0, t.other - blank);
+      if (!(t.dem + t.rep + o)) { if (called) n.oneSided += 1; continue; }
+      n.dem += t.dem; n.rep += t.rep; n.other += o; n.seats += 1;
+      if (!t.dem || !t.rep) n.oneSided += 1;
     }
+    return n;
+  }
+  function partyVoteRow(list) {
+    const n = partyVoteSums(list);
     const two = n.dem + n.rep;
     if (!two) return "";
     const side = (p) => `<span style="color:${partyColor(p)}">${fmt(n[p])}` +
@@ -1977,8 +1992,16 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       ? `Leading: D ${lead.dem} · R ${lead.rep}${lead.ind ? ` · other ${lead.ind}` : ""} of ${cells.length}`
       : `${cells.length} district${cells.length === 1 ? "" : "s"}, none reporting` +
         (shown ? `. Shown until votes: ${label}, D ${was.dem} · R ${was.rep}${was.ind ? ` · other ${was.ind}` : ""}` : "");
-    return partyVoteRow(cells.map((c) => ({ votes: c.data ? c.votes : null, race: c.race }))) +
-      `<p class="hint" style="margin:0 0 6px">${head}</p>` +
+    const list = cells.map((c) => ({ votes: c.data ? c.votes : null, race: c.race, called: !!(c.calledOnly || callFor(c)) }));
+    // A 2026 House view: the delegation in the control strip's look, in
+    // place of the vote line and the "Leading" count (apps/seatbar.js
+    // delegationStripHTML). Other years, and before any votes, as before.
+    const m = mode();
+    const S = m.cycle === "2026" && m.office === "house" ? seatsSrc() : null;
+    const mine = S ? S.seats("house").filter((s) => s.state === st) : [];
+    const strip = mine.length === cells.length
+      ? delegationStripHTML({ seats: mine, pv: partyVoteSums(list), title: `${st} delegation` }) : "";
+    return (strip || partyVoteRow(list) + `<p class="hint" style="margin:0 0 6px">${head}</p>`) +
       `<table class="cands" style="width:100%;border-collapse:collapse;margin:0 0 10px;font-variant-numeric:tabular-nums">${rows}</table>`;
   }
 
@@ -4122,6 +4145,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       readout.innerHTML = html;
       lastAside = html;
       lastAsideNode = readout.firstChild;
+      fitPopularIn(readout);
     }
   }
 

@@ -178,14 +178,7 @@ export function createControlStrip({ el, seats, titles = {} }) {
   };
   /* The popular-vote line at the widest of its three spellings that fits
    * on one line (full counts, then 65.6M, then without "Popular vote"). */
-  function fitPopular() {
-    const pv = el.querySelector(".cs-pv");
-    if (!pv || !pv.clientWidth) return;
-    for (let i = 0; i < 3; i++) {
-      pv.dataset.fit = i;
-      if (pv.scrollWidth <= pv.clientWidth + 1) break;
-    }
-  }
+  const fitPopular = () => fitPopularIn(el);
   const draw = render;
   render = function () { draw(); fitPopular(); };
   if (typeof ResizeObserver === "function") {
@@ -198,6 +191,73 @@ export function createControlStrip({ el, seats, titles = {} }) {
     render,
     get chamber() { return chamber; },
   };
+}
+
+/** The popular-vote rows under `root` at the widest of their three
+ *  spellings that fits on one line (full counts, then 65.6M, then no share). */
+export function fitPopularIn(root) {
+  for (const pv of root ? root.querySelectorAll(".cs-pv") : []) {
+    if (!pv.clientWidth) continue;
+    for (let i = 0; i < 3; i++) {
+      pv.dataset.fit = i;
+      if (pv.scrollWidth <= pv.clientWidth + 1) break;
+    }
+  }
+}
+
+/* A state's House delegation in the control strip's own look, for the
+ * aside under the state's name (the user, November 29: "show the popular
+ * vote for the state and the partisan breakdown, perhaps in the style like
+ * class="mw-ctlstrip""). The state's popular vote, called seats as the big
+ * numbers with "+N leading" under them, the bar, and a footer with what is
+ * reporting and the net change against who held each seat. No majority
+ * mark: a delegation has no control.
+ *
+ *   seats: the state's 2026 House seats (data/seats.js, chamber "house")
+ *   pv:    { dem, rep, other, seats, oneSided } summed over its districts
+ *   title: "MN delegation" */
+export function delegationStripHTML({ seats, pv, title }) {
+  const z = () => ({ dem: 0, rep: 0, other: 0 });
+  const t = { seats: seats.length, notUp: z(), called: z(), leading: z(), sim: z(), control: false,
+              gained: z(), lost: z(), flips: [], leadFlips: [], reportingAny: 0 };
+  for (const s of seats) {
+    if (s.live && s.live.votes > 0) t.reportingAny += 1;
+    if (s.status === "called") {
+      t.called[s.party] += 1;
+      if (s.held && s.party !== s.held) { t.gained[s.party] += 1; t.lost[s.held] += 1; t.flips.push(s); }
+    } else if (s.status === "leading") {
+      t.leading[s.party] += 1;
+      if (s.held && s.party !== s.held) t.leadFlips.push(s);
+    }
+  }
+  for (const p of ["dem", "rep", "other"]) t[p] = { secured: t.called[p] };   // the bar's label
+  if (!t.seats || !(t.reportingAny || t.called.dem + t.called.rep + t.called.other)) return "";
+  const side = (p) => `<div class="cs-side ${p}"><b>${t.called[p]}</b>` +
+    (t.leading[p] ? `<span class="cs-lead">+${t.leading[p]} leading</span>` : "") + `</div>`;
+  const other = t.called.other + t.leading.other;
+  // Net change on called seats, against the 2024 winner of the district
+  // with that number (a redrawn state's are measured on its old lines).
+  const net = ["dem", "rep"].map((p) => [p, t.gained[p] - t.lost[p]]).filter(([, n]) => n > 0);
+  const redrawn = seats.some((s) => s.redrawn);
+  const name = (s) => s.district === "AL" ? s.state : `${s.state}-${Number(s.district)}`;
+  // More than three by count, the seats in the tooltip.
+  const names = (list) => list.length > 3 ? `<abbr title="${esc(list.map(name).join(", "))}" style="text-decoration:none">${list.length}</abbr>`
+    : esc(list.map(name).join(", "));
+  const vs = redrawn ? " (this state redrew its map for 2026: measured against the 2024 district with the same number)" : "";
+  const flipNote = (t.flips.length
+    ? ` · <span title="Called for a party other than the one that won the district in 2024${vs}">${
+        net.length ? net.map(([p, n]) => `${PARTY_SHORT[p]} +${n}`).join(" · ") : "No net change"} (${names(t.flips)} flipped)</span>`
+    : (t.called.dem + t.called.rep + t.called.other === t.seats ? ` · No seats change hands` : "")) +
+    (t.leadFlips.length
+      ? ` · <span title="Not called: the leader is of a different party from the 2024 winner${vs}">${names(t.leadFlips)} leading to flip</span>` : "");
+  const p = popularParts(pv, "house");
+  return `<div class="mw-ctlstrip mw-deleg" style="min-width:0;margin:0 0 10px">
+      ${p.row}
+      <div class="cs-top">${side("dem")}
+        <div class="cs-mid"><b>${esc(title)}</b><span>${t.seats} seats</span></div>
+        ${side("rep")}</div>
+      ${seatBar(t)}
+      <div class="cs-foot">${t.reportingAny} of ${t.seats} reporting${other ? ` · ${other} other` : ""}${flipNote}${p.foot}</div></div>`;
 }
 
 /** 65,617,913 -> "65.6M"; 2,709,535 -> "2.71M"; 312,400 -> "312K". */
