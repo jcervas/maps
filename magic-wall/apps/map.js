@@ -478,6 +478,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   let stateFeatures = [];
   let focus = null;               // state abbreviation, or null for national
   let raceId = null;              // live race, when one is selected
+  let raceAuto = true;            // raceFor's pick, not a reader's (see refresh)
   let modeKey = "pres-2024";      // national race mode, see raceModes()
   let baselineKey = "pres-2024";  // what swing and turnout compare against
   let baselineAuto = true;        // until someone picks one, see autoBaseline
@@ -3659,6 +3660,12 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   const legendData = () => lastData;
 
   function refresh() {
+    // The same for the race (racePick).
+    if (!morphing()) {
+      const was = raceId;
+      raceId = racePick(raceId);
+      if (raceId !== was) { changed(); return; }
+    }
     // A race file that lands after its race was picked can change what
     // Compare to starts on: a link straight to #pa/state-house opens before
     // 2024's House file is in, and the pick fell to 2024 president. Asked
@@ -4508,6 +4515,19 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     return defaultRace(races.filter((r) => r.office !== "house" && !LEGISLATURE.has(r.office)));
   }
 
+  /* raceFor asked again, for a race file that has come in since: on a
+   * reload the state is asked for before its race file is in, and the file
+   * lands during the morph, so #nc/senate opened on the 2024 baseline. The
+   * new pick is taken while nobody has chosen a race, when there was none
+   * or when it is the mode's own (Senate 2026 on the Senate 2026 map). */
+  function racePick(cur) {
+    if (!raceAuto || !focus) return cur;
+    const next = raceFor(focus);
+    const m = mode();
+    const own = (id) => store.racesFor(focus, m.office, m.cycle).some((r) => r.race_id === id);
+    return next && next !== cur && (!cur || (own(next) && !own(cur))) ? next : cur;
+  }
+
   /* The morph into a state ends on that state's race, at that race's tier
    * (towns, for Connecticut's governor), so its items are built as if the
    * drill-in had already happened. Built from the national state, the
@@ -4745,7 +4765,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         pressed = null;
         // Nothing else changes the variable: a reader who was looking at
         // swing stays on swing.
-        raceId = next;
+        raceId = next; raceAuto = true;
+        raceId = racePick(raceId);
         refit();
         autoBaseline();
         wantDetail();
@@ -4784,7 +4805,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       items: toCarto || toHalves ? [] : morphItems(from, true),
       apply: () => {
         focus = null;
-        raceId = null;
+        raceId = null; raceAuto = true;
         hovered = null;
         pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
         zoomedAway = false;
@@ -7068,6 +7089,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       hovered = null;
       pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
       if (focus) raceId = raceFor(focus);
+      raceAuto = true;
       changed();
       // Onto the House inside an at-large state: its district, as going in does.
       const al = atLargeCd(focus);
@@ -7079,6 +7101,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     nationalRace() { return modeKey; },
     setRace(id) {
       raceId = id || null;
+      raceAuto = false;
       pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
       // The tier can change with the race -- a Massachusetts presidential
       // file draws towns where the baseline drew counties -- so the layer
