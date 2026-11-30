@@ -21,7 +21,7 @@ import { createSources } from "./apps/sources.js";
 import { setTheme, setScale, themeKey } from "./core/theme.js";
 import { STATE_NAMES } from "./data/states.js";
 
-const BUILD = "2026-11-30b";
+const BUILD = "2026-11-30c";
 const CYCLE = "2024";
 const CYCLES = ["2026", "2025", "2024", "2022", "2020"];
 const BASELINES = ["pres-2024", "pres-2020"];
@@ -202,6 +202,7 @@ function fillRaceSelect(store, status) {
       // A district mode draws each seat's own results file: not a baseline.
       o.textContent = status.districts
         ? `${status.raceModeLabel} · by district`
+        : status.blank ? `${status.raceModeLabel} · no race here`
         : `baseline: ${(status.subject && store.baselineLabel(status.subject)) || status.raceModeLabel}`;
       sel.append(o);
     }
@@ -627,7 +628,10 @@ async function main() {
       // The House and the presidency by district are drawn from baselines
       // every state has (statewide false); only the rest can be missing.
       const statewide = ((now.raceModes || []).find((m) => m.key === mode) || {}).statewide;
-      if (statewide && !now.raceId && !held) {
+      // A statewide office the state lacks (#pa/senate) stays, drawn blank
+      // (apps/map.js blankState): the user, November 30, "It should show
+      // just a grayed map". Only a legislature falls back to the House.
+      if (statewide && !now.raceId && !held && /^state-(house|senate)$/.test(office)) {
         app.setRaceMode(HOME_MODE);
         return;
       }

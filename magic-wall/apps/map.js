@@ -990,8 +990,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   stripBox.prepend(stripEl);
   let strip = null;
   /* Inside a state whose ballot has no race for the national mode's office
-   * (Pennsylvania from the Senate 2026 map), raceFor() falls back to another
-   * race so the state is not blank. The tab still means its office (the
+   * (Pennsylvania from the Senate 2026 map) the state is drawn blank
+   * (blankState), or shows a race the reader picked. The tab means its office (the
    * user, November 11: the Senate button pressed over "28 GOVERNORS 20"):
    * the bar keeps that chamber, and a line says what is missing and what the
    * map shows instead. The mode, plus whether a race is listed with no
@@ -1019,7 +1019,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       ? `No ${esc(MISSING_WORD[m.office] || m.office)} results yet for ${esc(stateName(focus))} in ${esc(m.cycle)}.`
       : `No ${esc(MISSING_WORD[m.office] || m.office)} race in ${esc(stateName(focus))} in ${esc(m.cycle)}.`) +
       (m && raceId ? ` <span>Showing: ${esc(raceLabel(raceId))}.</span>`
-        : m ? ` <span>Showing: ${esc(raceLabel(drawKey()))}.</span>` : "");
+        : m && !blankState() ? ` <span>Showing: ${esc(raceLabel(drawKey()))}.</span>` : "");
     if (missEl.innerHTML !== html) missEl.innerHTML = html;
     missEl.hidden = !m;
   }
@@ -1546,6 +1546,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   function unitCell(id, rid = null) {
     // rid: the race a unit is drawn from at national zoom in a statewide
     // mode, where each state brings its own race (statewideUnits).
+    if (!rid && blankState()) return { kind: "unit", id, noRace: true, race: null, data: null, subj: null, unit: null };
     const subj = rid || subject();
     const race = raceOf(subj);
     const unit = store.baselineUnit(subj, id);
@@ -2613,6 +2614,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
 
   function cellFill(c, atState) {
     const T = theme();
+    // A blank state's counties (blankState): the legend's No data gray.
+    if (c.kind === "unit" && c.noRace) return T.nodata;
     if (c.noRace || c.notUp) return T.basefill;
     // A race the rating bar's picks leave out is plain land.
     if (!ratingPicked(c)) return d3.interpolateRgb(T.paper, T.ink)(0.14);
@@ -4033,6 +4036,12 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       if (focus) {
         const lr = raceOf(raceId);
         if (lr && LEGISLATURE.has(lr.office)) return legislatureHTML(lr);
+        // Blank: the line above the bar says what is missing.
+        if (blankState()) {
+          return `<h2>${esc(stateName(focus))}</h2>` +
+            `<p class="hint" style="margin:-6px 0 10px">${esc(m.label)} — no race</p>` +
+            `<p class="hint">Pick another race above, or tap outside the state to go back.</p>`;
+        }
         // Inside a state with nothing under the pointer: the statewide total
         // of whatever is on the map, so the headline number is always up.
         const c = raceId ? statewideCellFor(raceId) : baselineStateCell(focus);
@@ -4085,7 +4094,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     } else if (c.unit && / \+ /.test(c.unit.name || "")) {
       html += `<p class="hint" style="margin:-4px 0 10px">Townships reporting: ${esc(c.unit.name.split(" + ").join(", "))}</p>`;
     }
-    if (c.notUp) {
+    if (c.noRace) {
+      html += `<p class="hint">No ${esc(mode().label)} race here.</p>`;
+    } else if (c.notUp) {
       html += `<p class="hint">Not on the ballot in ${esc(c.subj.slice(0, 4))}: this seat was elected in another year.</p>`;
     } else if (c.waiting || c.certOnly || c.noLive) {
       html += `<p class="hint">${c.waiting ? `Waiting for ${esc(stateName(c.race.state))} to publish its ${esc(c.subj.slice(0, 4))} results.`
@@ -4512,7 +4523,24 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     // A presidential mode with no race file for the state draws the
     // baseline, which is the same election at county level.
     if (m.office === "president" && store.baseline(m.baseline)) return null;
+    // A statewide office the state does not have (Pennsylvania from the
+    // U.S. Senate tab): no race, and the state is drawn blank (blankState).
+    if (m.statewide) return null;
     return defaultRace(races.filter((r) => r.office !== "house" && !LEGISLATURE.has(r.office)));
+  }
+
+  /* Pennsylvania from the U.S. Senate 2026 tab, by a click or a link: the tab
+   * means its office, so a state with no race for it is drawn blank, every
+   * county in the no-race gray, rather than another of its races (the user,
+   * November 30: "It should show just a grayed map"). A statewide office
+   * only: the presidency draws its baseline, the House its districts, and a
+   * legislature its own fallback (primaryRace). Not when a reader picked
+   * the baseline from the Race menu (raceAuto). A race listed but with no
+   * file yet is blank until the file lands, then racePick takes it. */
+  function blankState() {
+    const m = mode();
+    return !!focus && !raceId && raceAuto && m.statewide && m.office !== "president" &&
+      m.office !== "house" && !LEGISLATURE.has(m.office);
   }
 
   /* raceFor asked again, for a race file that has come in since: on a
@@ -7305,7 +7333,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
           available: variableAvailable(x.key), title: variableNote(x.key) })),
         // House 2026 draws each district's own race, not house-2024, which
         // it borrows only for its shapes.
-        subject: districtMode() ? null : subject(),
+        subject: districtMode() || blankState() ? null : subject(),
+        // No race for the tab's office here (blankState): the Race menu says so.
+        blank: blankState(),
         districts: districtMode(),
         tier: focus ? tierOf(focus) : stateLevel() ? "state" : (store.baselineTier(drawKey()) || "county"),
         swingAvailable: variableAvailable("swing"),
