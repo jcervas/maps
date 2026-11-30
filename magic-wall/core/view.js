@@ -9,7 +9,8 @@
  *
  * A layer is:
  *   { id, features, fill(f)->color|null, stroke(f)->color|null|string,
- *     lineWidth (screen px), alpha(f)->0..1, pick: bool, visible: bool }
+ *     lineWidth (screen px), alpha(f)->0..1, pick: bool, visible: bool,
+ *     clip: [features] -- drawn only inside these shapes }
  *
  * `fill` returning null means "no data": the view fills with `blank` so the
  * absence is visible rather than reading as zero.
@@ -149,6 +150,12 @@ export function createView(opts) {
     const blank = L.blank || theme().nodata;
     const lw = (L.lineWidth || 0) / transform.k;
     const v = onScreen();
+    if (L.clip) {
+      const area = new Path2D();
+      for (const f of L.clip) area.addPath(entry(f).p);
+      ctx.save();
+      ctx.clip(area);
+    }
     for (const f of L.features) {
       const e = entry(f);
       if (off(e.b, v)) continue;
@@ -169,6 +176,7 @@ export function createView(opts) {
       }
     }
     ctx.globalAlpha = 1;
+    if (L.clip) ctx.restore();
   }
 
   function render() {

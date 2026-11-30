@@ -771,7 +771,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     shapes = v;
     try { localStorage.setItem("mw.shapes", shapes); } catch (_) { /* private window */ }
     hovered = null;
-    pinned = null; pinnedAt = null; zoomedCd = null;
+    pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
     changed();
   }
   const shapesBtn = document.createElement("div");
@@ -3027,6 +3027,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
    * November 8). Until another shape is picked or the view goes back to the
    * whole state. */
   let zoomedCd = null;              // the district a tap zoomed to
+  let zoomedUnit = null;            // the county (or other unit) a second tap zoomed to
   /* The district a shareable link names (#nc-05, wall-shell's hash): the one
    * a tap zoomed to, while the map is still in its state. onState fires
    * when it changes, so the shell can rewrite the hash. */
@@ -3069,6 +3070,14 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
    * counties on screen, one small file each. Each precinct is colored by its
    * own count, over the units it sits in, on Margin and Raw lead. */
   const PRECINCT_K = 2.5;
+  /* When the precincts draw (the user, November 30: "show the precincts at
+   * the district view for House and state legislature, and county for
+   * statewide races"): a by-district race once a district is tapped and
+   * zoomed to, a statewide race once a county is (its second tap), and
+   * either way past PRECINCT_K zoomed in by hand. At the whole state, the
+   * districts or counties. */
+  const pctNear = () => view.transform.k >= PRECINCT_K ||
+    (districtMode() ? !!(zoomedCd && pinnedCd() === zoomedCd) : !!zoomedUnit);
   let pctShown = false;
   let pctTimer = 0, pctRaf = 0;
   const pctCells = new WeakMap();
@@ -3136,10 +3145,18 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   }
   function pctFetch() {
     pctTimer = 0;
-    if (!precinctRaces() || view.transform.k < PRECINCT_K || morphing()) return;
+    if (!precinctRaces() || !pctNear() || morphing()) return;
     const st = focus, ix = pctIndex(st);
     if (!ix) return;
+    // In a district view only the district's own counties (the index's
+    // "h", the House districts each county's precincts carry): MN-07 fills
+    // the state's height, and the screen alone asked for 64 of 87.
+    const pick = districtMode() && zoomedCd && pinnedCd() === zoomedCd ? zoomedCd : null;
+    const d0 = pick && houseRaceId(pick).split("-").pop();
+    const dn = d0 && Object.values(ix.counties).some((c) => c.h && c.h.includes(d0)) ? d0 : null;
     for (const cf of pctOnScreen(ix)) {
+      const h = ix.counties[cf].h;
+      if (dn && h && !h.includes(dn)) continue;
       pctFile(pctTileUrl(st, cf), st, (u) => loadTopo(u).then((t) => (t.precincts || []).map((f) => {
         const g = rewound(f);
         g.properties.tier = "precinct";
@@ -3147,6 +3164,10 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         return g;
       })), pctLanded);
     }
+  }
+  /** The focused state's counties at full detail (the precincts' own lines). */
+  function pctCounties() {
+    return (focus && TIER_MAPS().county.get(focus)) || [];
   }
   /** The precincts loaded for the focused state that have a count for what
    *  is shown; asks for the ones on screen once the zoom pauses. */
@@ -3156,7 +3177,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const top = pctStates();
     if (!top || !top[focus]) return [];
     pctKeep(focus);
-    if (view.transform.k < PRECINCT_K) return [];
+    if (!pctNear()) return [];
     clearTimeout(pctTimer);
     pctTimer = setTimeout(pctFetch, 250);
     const ix = pctIndex(focus, false);
@@ -3189,7 +3210,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const want = precinctRaces();
     const top = want && pctStates();
     if (!top || !top[focus]) return [];
-    if (!pctShown) return [[view.transform.k < PRECINCT_K ? "Zoom in for precincts" : "Loading precincts…", "text"]];
+    if (!pctShown) return [[pctNear() ? "Loading precincts…" : districtMode() ? "Tap a district for its precincts"
+      : "Tap a county twice for its precincts", "text"]];
     const ix = pctIndex(focus, false);
     if (!ix) return [];
     const rids = want === "house" ? Object.keys(ix.races).filter((k) => k.startsWith("2026-house-"))
@@ -3533,6 +3555,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const data = focus ? unitsIn(focus) : atState ? statewideUnits() : nationalUnits();
     const fill = atState ? nationalFill : fillFor;
     const quietEdge = d3.interpolateRgb(T.paper, T.ink)(0.4);
+    const countyEdge = d3.interpolateRgb(T.paper, T.ink)(0.6);
     // Inside a state, only that state. The country's outline and its
     // neighbours still project under the state's CRS -- they just land
     // somewhere arbitrary, and drew as stray lines across the frame.
@@ -3593,9 +3616,15 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         lineWidth: pctShown ? 0.25 : focus ? (districtMode() ? 1 : 0.5) : cd ? 0.4 : 0.3 },
       // Over the county pieces, the districts they make up.
       { id: "piece-districts", features: piecesShown ? shownCds : [], stroke: () => T.ink, lineWidth: 1.6 },
-      // Over the precincts, the districts or counties they sit in.
-      { id: "precinct-units", features: pctShown ? shownCds : [], stroke: () => T.ink,
-        lineWidth: districtMode() ? 1.6 : 0.9 },
+      // Over the precincts, the counties (the user, November 30: "show the
+      // county borders when showing precincts"), from the full-detail file
+      // the precincts are clipped to, so the lines meet; thin and quiet, but
+      // over the 0.25 px precinct lines. In a district view only inside it.
+      { id: "precinct-counties", features: pctShown ? pctCounties() : [], stroke: () => countyEdge,
+        lineWidth: 0.9, clip: soloCd ? shownCds : null },
+      // Then the districts (or other units, not counties) they sit in.
+      { id: "precinct-units", features: pctShown && (districtMode() || tierOf(focus) !== "county") ? shownCds : [],
+        stroke: () => T.ink, lineWidth: districtMode() ? 1.6 : 0.9 },
       { id: "old-lines", features: oldLines(), stroke: () => T.ink, lineWidth: focus ? 1 : 0.5 },
       // On the cartogram the states are islands of hatched cells, and a
       // hairline in the base color vanished into them: the user asked for
@@ -4711,7 +4740,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       apply: () => {
         focus = st;
         hovered = null;
-        pinned = null; pinnedAt = null; zoomedCd = null;
+        pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
         zoomedAway = false;
         pressed = null;
         // Nothing else changes the variable: a reader who was looking at
@@ -4757,7 +4786,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         focus = null;
         raceId = null;
         hovered = null;
-        pinned = null; pinnedAt = null; zoomedCd = null;
+        pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
         zoomedAway = false;
         pressed = null;
         refit();
@@ -6752,7 +6781,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     // at the whole state; zoomed in, it first returns to the whole state.
     if (!f) {
       const al = atLargeCd(focus);
-      zoomedCd = null;
+      zoomedCd = null; zoomedUnit = null;
       noteDistrict();
       if (view.transform.k > 1.05 && !al) view.animateTo(d3.zoomIdentity);
       else unfocus();
@@ -6774,6 +6803,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       // A legislative district zoomed to is a link's district too
       // (wall-shell's #pa/state-house/105): its own id, "PA-105", "PA-S05".
       zoomedCd = pinnedCd() || (DISTRICT_TIERS.has(pinned.properties.tier) ? String(pinned.properties.id) : null);
+      // In a statewide race, the unit zoomed to brings in the precincts
+      // (pctNear): a county, or the precinct tapped twice inside one.
+      zoomedUnit = String(pinned.properties.id);
       // A zoom in starts at the full frame: a flag left over from the last
       // state's zoom (the drill out runs while zoom events are ignored) read
       // that first frame as a return home and dropped the pin -- WV-012
@@ -6844,8 +6876,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const was = zoomedAway;
     zoomedAway = false;
     if (!was || !focus || link || atLargeCd(focus)) return;
-    if (!zoomedCd && !(pinned && DISTRICT_TIERS.has(pinned.properties.tier))) return;
-    pinned = null; pinnedAt = null; zoomedCd = null;
+    if (!zoomedCd && !zoomedUnit && !(pinned && DISTRICT_TIERS.has(pinned.properties.tier))) return;
+    pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
     if (split) split.highlight(null);
     view.setLayers(layers());
     syncButtons();
@@ -7034,7 +7066,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       if (!raceModes().some((m) => m.key === key)) return;
       modeKey = key;
       hovered = null;
-      pinned = null; pinnedAt = null; zoomedCd = null;
+      pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
       if (focus) raceId = raceFor(focus);
       changed();
       // Onto the House inside an at-large state: its district, as going in does.
@@ -7047,7 +7079,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     nationalRace() { return modeKey; },
     setRace(id) {
       raceId = id || null;
-      pinned = null; pinnedAt = null; zoomedCd = null;
+      pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
       // The tier can change with the race -- a Massachusetts presidential
       // file draws towns where the baseline drew counties -- so the layer
       // list is rebuilt, not just recolored.
@@ -7197,7 +7229,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         // An at-large state has no view of its own to go back to.
         if (atLargeCd(focus)) { unfocus(); return true; }
         const had = !!(pinned || zoomedCd);
-        pinned = null; pinnedAt = null; zoomedCd = null;
+        pinned = null; pinnedAt = null; zoomedCd = null; zoomedUnit = null;
         if (split) split.highlight(null);
         view.setLayers(layers());
         syncButtons();
