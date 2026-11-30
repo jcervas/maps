@@ -3180,7 +3180,13 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
    *  House race (House 2026 by district), or null. */
   function precinctRaces() {
     if (!focus || !bundle || cartoOn() || chiclets() || !(variable === "margin" || variable === "lead")) return null;
-    if (raceId) return /^2026-(sen|house)-/.test(raceId) ? [raceId] : null;
+    if (raceId) {
+      if (/^2026-(sen|house)-/.test(raceId)) return [raceId];
+      // Another statewide race where the state's precincts carry it
+      // (Georgia's governor and secretary of state, from the SoS export).
+      const top = pctStates(), e = top && top[focus];
+      return e && Array.isArray(e.races) && e.races.includes(raceId) ? [raceId] : null;
+    }
     if (!districtMode() || mode().cycle !== liveCycle()) return null;
     const cd = pinnedCd();
     return cd ? [houseRaceId(cd)] : "house";
@@ -3313,14 +3319,18 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const n = rids.length === 1 && ix.races[rids[0]].nc ? ix.races[rids[0]].nc : Object.keys(ix.counties).length;
     const of = (countiesByState.get(focus) || []).length;
     const keys = [[`Precincts${ix.estimated ? " (shapes estimated from the voter file)" : ""}` +
+      (ix.lines ? ` (${ix.lines} lines)` : "") +
       (of && n < 0.95 * of ? ` · ${n} of ${of} counties` : ""), "text"]];
     if (all && pool / all >= 0.005) keys.push([`${pc(pool / all)} of votes counted countywide, in no precinct`, "text"]);
     if (all && off / all >= 0.005) keys.push([`${pc(off / all)} of votes on no precinct shape`, "text"]);
     return keys;
   }
   function pctSourceText(ix, rid) {
-    const kind = /-sen-/.test(rid) ? "senate" : "house";
-    const counts = ix.sources.filter((x) => x.races === kind || x.races === "all").map((x) => x.text);
+    // A source names its races by kind ("senate", "house"), by race id
+    // ("2026-gov-ga"), or "all".
+    const kind = /-sen-/.test(rid) ? "senate" : /-house-/.test(rid) ? "house" : null;
+    const counts = [...new Set(ix.sources.filter((x) => x.races === "all" || x.races === rid ||
+      (kind && x.races === kind)).map((x) => x.text))];
     const sh = (ix.sources.find((x) => x.races === "shapes") || {}).text ||
       (ix.sources.find((x) => x.shapes) || {}).shapes;
     return `Precinct count: ${esc(counts.join("; "))}${sh ? ` · Shapes: ${esc(sh)}` : ""}`;
@@ -3335,6 +3345,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const pooled = ix.counties[p.c] && ix.counties[p.c].p;
     const notes = [];
     if (ix.estimated) notes.push("This precinct's shape is estimated from the voter file; it is not an official boundary.");
+    // Shapes older than the count (Georgia's 2024 file; no 2026 one yet).
+    if (ix.lines) notes.push(`Drawn on ${stateName(p.state)}'s ${ix.lines} precinct lines; precincts changed since are not drawn.`);
     // A precinct a district line runs through is drawn as one part per
     // district (the build clips it), and each part carries its own district's
     // count, which the results report separately.
