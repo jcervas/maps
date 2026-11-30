@@ -687,6 +687,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
 /* The Shapes switch: Map | track | Cartogram, the side that is on in ink. */
 .mw-shapes > span:nth-child(2), .mw-shapes > span:nth-child(4) { color: var(--ink-soft); }
 .mw-shapes[data-on="map"] > span:nth-child(2), .mw-shapes[data-on="cartogram"] > span:nth-child(4) { color: var(--ink); font-weight: 600; }
+.mw-shapes[data-on="precincts"] > span:nth-child(2), .mw-shapes[data-on="counties"] > span:nth-child(4) { color: var(--ink); font-weight: 600; }
 .mw-switch { position: relative; flex: none; width: 40px; height: 22px; padding: 0; margin: 0; border-radius: 999px;
   min-width: 0; min-height: 0;
   border: 1px solid var(--rule); background: color-mix(in srgb, var(--ink) 14%, var(--paper)); cursor: pointer;
@@ -810,11 +811,59 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
    * remembered; the key earlier builds saved is cleared. */
   let leadCircles = false;
   try { localStorage.removeItem("mw.leadCircles"); } catch (_) { /* private window */ }
-  const circlesBtn = radioMenu("Circles", "A circle on each county piece, sized by its vote lead", (v) => {
+  const circlesBtn = radioMenu("Circles", "A circle on each precinct, county or county piece, sized by its vote lead", (v) => {
     leadCircles = v === "lead";
     changed();
   });
-  const circlesOn = () => leadCircles && piecesShown;
+  /* Circles over precincts and over a statewide race's counties too (the
+   * user, November 30: "size of lead circles and clorepleths for each"), so
+   * precincts or counties, each as fill or as circles. */
+  const circleUnits = () => piecesShown || pctShown || unitsShown;
+  const circlesOn = () => leadCircles && circleUnits();
+  /* Precincts or counties, wherever the precincts would draw (the user,
+   * November 30: "is there a way to toggle between precincts and
+   * counties"): a switch like Shapes, Precincts on the left. Counties is
+   * the same race at county level in the same view: a district's county
+   * pieces, a statewide race's counties. Precincts on every load. */
+  let pctUnits = "precincts";
+  function pickPctUnits(v) {
+    if (v === pctUnits) return;
+    pctUnits = v;
+    hovered = null;
+    // A tapped precinct is not on the counties map: back to what it sits in
+    // (the district, or the county zoomed to), which keeps the view.
+    if (pinned && pinned.properties.tier === "precinct") {
+      const up = districtMode() ? pinnedCd() : zoomedUnit;
+      pinned = (up && featureById(up)) || null;
+      pinnedAt = null;
+    }
+    changed();
+  }
+  const pctBtn = document.createElement("div");
+  pctBtn.className = "mw-shapes mw-pctunits";
+  pctBtn.hidden = true;
+  pctBtn.title = "Results by precinct, or by county";
+  pctBtn.style.cssText = shapesBtn.style.cssText;
+  const pctHead = document.createElement("span");
+  pctHead.textContent = "Units";
+  pctHead.style.fontWeight = "600";
+  const pctPLbl = document.createElement("span");
+  const pctCLbl = document.createElement("span");
+  pctPLbl.textContent = "Precincts";
+  pctCLbl.textContent = "Counties";
+  const pctSwitch = document.createElement("button");
+  pctSwitch.type = "button";
+  pctSwitch.setAttribute("role", "switch");
+  pctSwitch.setAttribute("aria-label", "Counties");
+  pctSwitch.className = "mw-switch";
+  pctSwitch.innerHTML = '<span class="mw-knob"></span>';
+  pctBtn.append(pctHead, pctPLbl, pctSwitch, pctCLbl);
+  pctSwitch.addEventListener("click", () => pickPctUnits(pctUnits === "counties" ? "precincts" : "counties"));
+  pctPLbl.addEventListener("click", () => pickPctUnits("precincts"));
+  pctCLbl.addEventListener("click", () => pickPctUnits("counties"));
+  for (const l of [pctPLbl, pctCLbl]) l.style.cssText = "cursor:pointer;white-space:nowrap;user-select:none;";
+  for (const t of ["click", "pointerdown", "mousedown", "wheel"]) pctBtn.addEventListener(t, (ev) => ev.stopPropagation());
+  corner.insertBefore(pctBtn, circlesBtn);
   /* Swing arrows, the user's ask (November 10): with Color on Swing, an
    * arrow on each district or state (or county, where the map draws
    * counties) leaning right in Democratic blue for a shift toward the
@@ -1247,7 +1296,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   }
 
   function syncCirclesButton() {
-    syncRadioMenu(circlesBtn, piecesShown ? [["off", "Off"], ["lead", "Vote lead"]] : [], leadCircles ? "lead" : "off");
+    syncRadioMenu(circlesBtn, circleUnits() ? [["off", "Off"], ["lead", "Vote lead"]] : [], leadCircles ? "lead" : "off");
     syncRadioMenu(arrowsBtn, variable === "swing" && variableAvailable("swing") ? [["off", "Off"], ["on", "Swing"]] : [],
       swingArrows ? "on" : "off");
   }
@@ -1308,9 +1357,19 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     }
   }
 
+  function syncPctButton() {
+    pctBtn.hidden = !pctAvail();
+    pctBtn.style.display = pctBtn.hidden ? "none" : "flex";
+    if (pctBtn.hidden) return;
+    const on = pctUnits === "counties";
+    pctSwitch.setAttribute("aria-checked", String(on));
+    pctBtn.dataset.on = pctUnits;
+  }
+
   /** The map's menus and Map options, for what is drawn now. */
   function syncButtons() {
     syncShapesButton();
+    syncPctButton();
     syncCirclesButton();
     syncBinsButton();
     syncRatingButton();
@@ -2624,7 +2683,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     if (chiclets()) return d3.interpolateRgb(T.paper, T.ink)(0.14);
     // Circles over the county pieces: a piece with a lead is plain land, so
     // its circle carries the result.
-    if (c.kind === "piece" && circlesOn() && cellValue(c, "lead") != null) return d3.interpolateRgb(T.paper, T.ink)(0.14);
+    if ((c.kind === "piece" || c.kind === "precinct" || (c.kind === "unit" && unitsShown)) && circlesOn() &&
+        cellValue(c, "lead") != null) return d3.interpolateRgb(T.paper, T.ink)(0.14);
     if (arrowsOn() && cellValue(c, "swing") != null) return d3.interpolateRgb(T.paper, T.ink)(0.1);
     if (variable === "swing" && variableAvailable("swing") && c.baseTotals && oneSided(c)) return uncontFill();
     if (variable === "rating") return ratingFill(c);
@@ -3083,6 +3143,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   const pctNear = () => view.transform.k >= PRECINCT_K ||
     (districtMode() ? !!(zoomedCd && pinnedCd() === zoomedCd) : !!zoomedUnit);
   let pctShown = false;
+  // A statewide race's counties drawn inside a state (for Circles).
+  let unitsShown = false;
   let pctTimer = 0, pctRaf = 0;
   const pctCells = new WeakMap();
   const pctBase = () => `${bundle.base}/geo/precincts-2026`;
@@ -3169,6 +3231,13 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       })), pctLanded);
     }
   }
+  /** Whether this view has precincts to offer, whichever of Precincts and
+   *  Counties is picked: the switch shows only then. */
+  function pctAvail() {
+    const want = precinctRaces();
+    const top = want && pctStates();
+    return !!(top && top[focus] && pctNear());
+  }
   /** The focused state's counties at full detail (the precincts' own lines). */
   function pctCounties() {
     return (focus && TIER_MAPS().county.get(focus)) || [];
@@ -3181,7 +3250,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const top = pctStates();
     if (!top || !top[focus]) return [];
     pctKeep(focus);
-    if (!pctNear()) return [];
+    if (!pctNear() || pctUnits === "counties") return [];
     clearTimeout(pctTimer);
     pctTimer = setTimeout(pctFetch, 250);
     const ix = pctIndex(focus, false);
@@ -3213,7 +3282,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   function pctLegendKeys() {
     const want = precinctRaces();
     const top = want && pctStates();
-    if (!top || !top[focus]) return [];
+    if (!top || !top[focus] || pctUnits === "counties") return [];
     if (!pctShown) return [[pctNear() ? "Loading precincts…" : districtMode() ? "Tap a district for its precincts"
       : "Tap a county twice for its precincts", "text"]];
     const ix = pctIndex(focus, false);
@@ -3559,7 +3628,11 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const data = focus ? unitsIn(focus) : atState ? statewideUnits() : nationalUnits();
     const fill = atState ? nationalFill : fillFor;
     const quietEdge = d3.interpolateRgb(T.paper, T.ink)(0.4);
-    const countyEdge = d3.interpolateRgb(T.paper, T.ink)(0.6);
+    // County lines over precincts: near ink, on a light halo so they read
+    // over red, blue and the precincts' own white lines (the user, November
+    // 30, on #nc-07: "county borders not showing" at 0.9 px gray).
+    const countyEdge = d3.interpolateRgb(T.paper, T.ink)(0.85);
+    const countyHalo = (() => { const c = d3.color(T.paper); c.opacity = 0.8; return c.formatRgb(); })();
     // Inside a state, only that state. The country's outline and its
     // neighbours still project under the state's CRS -- they just land
     // somewhere arbitrary, and drew as stray lines across the frame.
@@ -3590,7 +3663,11 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     soloCd = pick && (pctShown && districtMode() || pieces.some((f) => f.properties.cd === pick)) ? pick : null;
     if (soloCd) pieces = pieces.filter((f) => f.properties.cd === soloCd);
     piecesShown = pieces.length > 0;
+    unitsShown = !!focus && !pctShown && !districtMode() && !cartoOn() && !chiclets() &&
+      (variable === "margin" || variable === "lead") && ["county", "town"].includes(tierOf(focus));
     const shownCds = soloCd ? data.filter((f) => f.properties.id === soloCd) : data;
+    const circleGround = !pctShown && circlesOn() ? d3.interpolateRgb(T.paper, T.ink)(0.14) : null;
+    const unitEdge = d3.interpolateRgb(T.paper, T.ink)(0.5);
     return [
       // The country's fill goes behind the data; its borders go over it.
       { id: "nation-fill", features: rest, fill: () => T.basefill },
@@ -3612,23 +3689,28 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
           // hairlines bury them (and the markers).
           if (chiclets() && !focus) return null;
           const c = fill(f);
+          // Counties (or pieces) gone plain under Circles: a white line on
+          // the plain gray barely showed, so a mid gray, the borders kept.
+          if (circleGround && c === circleGround) return unitEdge;
           const line = typeof c !== "string" ? T.baseedge : c === T.basefill ? quietEdge : T.water;
           // Before a state's polls close, its district and county lines are
           // faint: the map reads as the states that can report.
           return beforeClose(f) ? faded(line) : line;
         },
-        lineWidth: pctShown ? 0.25 : focus ? (districtMode() ? 1 : 0.5) : cd ? 0.4 : 0.3 },
+        lineWidth: pctShown ? 0.25 : circleGround ? 1 : focus ? (districtMode() ? 1 : 0.5) : cd ? 0.4 : 0.3 },
       // Over the county pieces, the districts they make up.
       { id: "piece-districts", features: piecesShown ? shownCds : [], stroke: () => T.ink, lineWidth: 1.6 },
       // Over the precincts, the counties (the user, November 30: "show the
       // county borders when showing precincts"), from the full-detail file
       // the precincts are clipped to, so the lines meet; thin and quiet, but
       // over the 0.25 px precinct lines. In a district view only inside it.
+      { id: "precinct-county-halo", features: pctShown ? pctCounties() : [], stroke: () => countyHalo,
+        lineWidth: 3.4, clip: soloCd ? shownCds : null },
       { id: "precinct-counties", features: pctShown ? pctCounties() : [], stroke: () => countyEdge,
-        lineWidth: 0.9, clip: soloCd ? shownCds : null },
+        lineWidth: 1.5, clip: soloCd ? shownCds : null },
       // Then the districts (or other units, not counties) they sit in.
       { id: "precinct-units", features: pctShown && (districtMode() || tierOf(focus) !== "county") ? shownCds : [],
-        stroke: () => T.ink, lineWidth: districtMode() ? 1.6 : 0.9 },
+        stroke: () => T.ink, lineWidth: districtMode() ? 2.4 : 0.9 },
       { id: "old-lines", features: oldLines(), stroke: () => T.ink, lineWidth: focus ? 1 : 0.5 },
       // On the cartogram the states are islands of hatched cells, and a
       // hairline in the base color vanished into them: the user asked for
@@ -5033,7 +5115,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     if (piecesShown) keys.push([focus === "AK" ? "Split by state house district: AP's count for each"
       : "Districts split by county: AP's count for each piece", "text"]);
     keys.push(...pctLegendKeys());
-    if (circlesOn() && circleMax) keys.push([`Circle area: vote lead (largest ${d3.format(",")(circleMax)})`, "text"]);
+    if (circlesOn() && circleMax) keys.push([pctShown
+      ? `Circle area: vote lead (full size ${d3.format(",")(Math.round(circleMax))}${circleCapped ? "; larger capped" : ""})`
+      : `Circle area: vote lead (largest ${d3.format(",")(circleMax)})`, "text"]);
     const classes = P
       ? { colors: [...P.rep].reverse().concat([P.tie], P.dem), labels: breaks.map(fmt) } : null;
     if (!note && arrowsOn()) {
@@ -6554,6 +6638,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   /** The vote lead on each county piece drawn, as a circle whose area is
    *  the lead, scaled to the biggest lead on the map; biggest first so a
    *  small one sits on top of a big neighbor. */
+  let circleCapped = false;          // precinct leads past 1.5x full size, drawn capped
   let circleMax = 0;                // the biggest lead drawn, for the legend
   /** An arrow's length in pixels for a swing of `pts`, capped. */
   const arrowLen = (pts) => (34 * (theme().scale || 1)) * Math.min(Math.abs(pts), SWING_ARROW_CAP) / SWING_ARROW_CAP;
@@ -6613,8 +6698,12 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const k = T.scale || 1;
     const L = view.getLayers().find((x) => x.id === "data");
     const items = [];
+    // One kind of unit: the precincts, else the county pieces, else the
+    // counties (or towns); never the districts or counties under them.
+    const want = pctShown ? (t) => t === "precinct" : piecesShown ? (t) => t === "cdpiece"
+      : (t) => t === "county" || t === "town";
     for (const f of (L && L.features) || []) {
-      if (f.properties.tier !== "cdpiece") continue;
+      if (!want(f.properties.tier)) continue;
       const c = cellFor(f);
       const v = cellValue(c, "lead");
       const t = v == null ? null : topOf(c);
@@ -6625,14 +6714,21 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       items.push({ x: transform.applyX(pt[0]), y: transform.applyY(pt[1]), lead: Math.abs(v), party: t.leader.party,
                    color: t.same && t.leader.alt ? altColor(t.same) : partyColor(t.leader.party) });
     }
-    if (!items.length) return;
-    circleMax = d3.max(items, (d) => d.lead);
-    const R = 30 * k;
+    // Scaled to what is on screen. Hundreds of precincts get smaller
+    // circles, and full size is the 95th percentile of their leads, so one
+    // big precinct does not shrink the rest to dots; the few past it are
+    // capped at 1.5 times full size. Counties and pieces: the largest lead.
+    const seen = items.filter((d) => d.x > -40 && d.y > -40 && d.x < W + 40 && d.y < H + 40);
+    if (!seen.length) return;
+    const leads = seen.map((d) => d.lead).sort(d3.ascending);
+    circleMax = pctShown ? Math.max(1, d3.quantile(leads, 0.95)) : leads[leads.length - 1];
+    circleCapped = pctShown && leads[leads.length - 1] > circleMax * 2.25;
+    const R = (pctShown ? 13 : 30) * k;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    items.sort((a, b) => b.lead - a.lead);
-    for (const d of items) {
-      const r = Math.max(2 * k, R * Math.sqrt(d.lead / circleMax));
+    seen.sort((a, b) => b.lead - a.lead);
+    for (const d of seen) {
+      const r = Math.max((pctShown ? 1.5 : 2) * k, Math.min(1.5 * R, R * Math.sqrt(d.lead / circleMax)));
       if (d.x < -r || d.y < -r || d.x > W + r || d.y > H + r) continue;
       ctx.beginPath();
       ctx.arc(d.x, d.y, r, 0, 2 * Math.PI);
@@ -6640,7 +6736,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       ctx.fillStyle = d.color;
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = pctShown ? 0.8 : 1.2;
       ctx.strokeStyle = T.paper;
       ctx.stroke();
     }
