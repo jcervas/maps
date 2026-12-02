@@ -164,7 +164,8 @@ export function createSvgCtx({ W, H, pats }) {
   let path = svgPath(st.m);
   const sw = () => st.lineWidth * Math.hypot(st.m.a, st.m.b);
   const strokeExtras = () =>
-    (st.lineDash.length ? ` stroke-dasharray="${st.lineDash.map((v) => +(v * Math.hypot(st.m.a, st.m.b)).toFixed(2)).join(" ")}"` : "") +
+    (st.lineDash.length ? ` stroke-dasharray="${st.lineDash.map((v) => +(v * Math.hypot(st.m.a, st.m.b)).toFixed(2)).join(" ")}"` +
+      (st.lineDashOffset ? ` stroke-dashoffset="${+(st.lineDashOffset * Math.hypot(st.m.a, st.m.b)).toFixed(2)}"` : "") : "") +
     (st.lineJoin !== "miter" ? ` stroke-linejoin="${st.lineJoin}"` : "") +
     (st.lineCap !== "butt" ? ` stroke-linecap="${st.lineCap}"` : "");
   const ctx = {

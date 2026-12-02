@@ -21,7 +21,7 @@ import { createSources } from "./apps/sources.js";
 import { setTheme, setScale, themeKey } from "./core/theme.js";
 import { STATE_NAMES } from "./data/states.js";
 
-const BUILD = "2026-11-30g";
+const BUILD = "2026-12-01d";
 const CYCLE = "2024";
 const CYCLES = ["2026", "2025", "2024", "2022", "2020"];
 const BASELINES = ["pres-2024", "pres-2020"];
@@ -1001,7 +1001,7 @@ async function main() {
    * with an option to include the legend"): the map as it is on screen,
    * drawn again as vectors by the map app (apps/map.js exportSVG). Off, with
    * the reason as its tooltip, where it cannot draw that: the Table or the
-   * boards in front, Split, Seats as Bins or Histogram. */
+   * boards in front, Split, the squares of Bins or Histogram still moving. */
   function svgBlocked() {
     if (el("stage").hidden) return "Download draws the map: switch to Map first.";
     return app.exportBlocked ? app.exportBlocked() : "Not available.";
@@ -1009,7 +1009,7 @@ async function main() {
   function syncSvgBtn() {
     const why = svgBlocked();
     el("svgBtn").disabled = !!why;
-    el("svgBtn").title = why || "The map as it is on screen, as an SVG file";
+    el("svgBtn").title = why || "What is on screen (the map, Bins or Histogram), as an SVG file";
   }
   el("displayBtn").addEventListener("click", () => { syncSvgBtn(); el("svgNote").textContent = ""; });
   el("svgBtn").addEventListener("click", () => {

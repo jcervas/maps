@@ -197,7 +197,8 @@ export function createView(opts) {
    * footer(ctx, W, y0, bottom), overlay: false to leave it out, frame:
    * { W, H, transform } to draw another box than the screen's (a crop to a
    * district), before: layers drawn under the view's own, seen(fill, f, L)
-   * for each shape's fill }. */
+   * for each shape's fill, layers: false for the overlay alone (the seats'
+   * squares, which cover the map) }. */
   function exportSVG(opts = {}) {
     readProjection();
     const T = theme();
@@ -220,7 +221,7 @@ export function createView(opts) {
     const parts = [], defs = [];
     let clips = 0;
     const named = new Map();
-    for (const L of [...(opts.before || []), ...layers]) {
+    for (const L of opts.layers === false ? [] : [...(opts.before || []), ...layers]) {
       if (L.visible === false || !L.features || !L.features.length) continue;
       if (opts.skip && opts.skip.has(L.id)) continue;
       const blank = L.blank || T.nodata;

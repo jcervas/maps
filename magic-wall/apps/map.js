@@ -5551,7 +5551,12 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
 
   /** What the pane's own menus take at its top (Shapes, Races) and bottom
    *  (the control bar's box, Seats) edges, so the bins stay clear of them. */
+  // While Download SVG draws the squares (exportBinsSVG): the file's own
+  // insets, with no menus over it and the title and basis lines moved to
+  // the file's header.
+  let binsExportIns = null;
   function binsInsets() {
+    if (binsExportIns) return binsExportIns;
     const top = [corner, calledBtn].reduce((m, el) => (el.offsetHeight ? Math.max(m, el.offsetTop + el.offsetHeight) : m), 0);
     return { top, bottom: stripOver() ? pane.clientHeight - stripBox.offsetTop : 0 };
   }
@@ -6133,15 +6138,21 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     }
     const L = bins.layout;
     const cover = binsCover();
+    // In a file (Download SVG), each part in a named group.
+    const G = (id) => { if (ctx.svgGroup) ctx.svgGroup(id); };
+    const exporting = !!binsExportIns;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = cover;
-    ctx.fillStyle = T.paper;
-    ctx.fillRect(0, 0, W, H);
+    if (!exporting) {
+      ctx.fillStyle = T.paper;
+      ctx.fillRect(0, 0, W, H);
+    }
     const landed = { dem: 0, mid: 0, rep: 0 };
     // The squares fade with the map's return on the way back.
     const fade = bins.out ? Math.min(1, cover / 0.6) : 1;
-    if (L.kind === "hist") drawHistMarks(ctx, L, T, k, true);
+    if (L.kind === "hist") { G("median-and-vote-rules"); drawHistMarks(ctx, L, T, k, true); }
+    G("seats");
     for (const it of bins.items) {
       const q = binProgress(it);
       it.x = lerp(it.fx, it.tx, q);
@@ -6155,8 +6166,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       ctx.globalAlpha = fade;
       // Not up this year: muted, the same way as a race not yet called on a
       // dark paper (muteColor); toward a mid grey on a light one, as before.
-      ctx.fillStyle = it.muted ? (d3.hcl(T.paper).l >= 50 ? d3.interpolateLab(it.fill, d3.interpolateRgb(T.paper, T.ink)(0.62))(0.5)
-        : muteColor(it.fill, 0.5)) : it.fill;
+      ctx.fillStyle = it.muted ? binMutedFill(it.fill, T) : it.fill;
       ctx.fillRect(it.x + pad / 2, it.y + pad / 2, it.s - pad, it.s - pad);
       if (it.redrawn && !it.muted) drawRedrawnMark(ctx, it.x + pad / 2, it.y + pad / 2, it.s - pad, T);
     }
@@ -6167,8 +6177,13 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       ctx.lineWidth = 2;
       ctx.strokeRect(it.x, it.y, it.s, it.s);
     }
-    if (L.kind === "hist") { drawHistAxis(ctx, L, T, k); drawHistMarks(ctx, L, T, k, false); }
-    else {
+    if (L.kind === "hist") {
+      G("axis");
+      drawHistAxis(ctx, L, T, k);
+      G("median-and-vote-labels");
+      drawHistMarks(ctx, L, T, k, false);
+    } else {
+      G("majority");
       // The majority: a rule across a party's stack at the seat that makes it.
       const maj = bins.maj;
       ctx.font = FONT(600, 12);
@@ -6194,6 +6209,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         }
       }
       // Counts under each stack, counting up as the squares land.
+      G("counts");
       const names = { dem: "Democrats", rep: "Republicans", mid: midName() };
       const color = { dem: T.dem, rep: T.rep, mid: ratingVar() ? tossupColor() : T.inkSoft };
       ctx.textAlign = "center";
@@ -6210,14 +6226,18 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       }
     }
     ctx.textAlign = "left";
-    ctx.font = FONT(700, 15);
-    ctx.fillStyle = T.ink;
-    ctx.fillText(bins.spec.title, 24, L.ins.top + 16);
-    ctx.font = FONT(400, 12);
-    ctx.fillStyle = T.inkSoft;
-    ctx.fillText(binsBasis(), 24, L.ins.top + 38 * Math.min(k, 1.5));
+    // A file carries these in its header instead (exportBinsSVG).
+    if (!exporting) {
+      ctx.font = FONT(700, 15);
+      ctx.fillStyle = T.ink;
+      ctx.fillText(bins.spec.title, 24, L.ins.top + 16);
+      ctx.font = FONT(400, 12);
+      ctx.fillStyle = T.inkSoft;
+      ctx.fillText(binsBasis(), 24, L.ins.top + 38 * Math.min(k, 1.5));
+    }
     // The key for the redrawn seats' mark, under the basis line.
     if (bins.items.some((it) => it.redrawn && !it.muted)) {
+      G("redrawn-key");
       const kk = Math.min(k, 1.5), sw = 11 * kk, ky = L.ins.top + 60 * kk;
       const seat = bins.items.find((it) => it.redrawn && !it.muted);
       const real = Math.max(0, (seat.ts || seat.s || 0) * 0.9);
@@ -6231,6 +6251,13 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       ctx.fillText("Redrawn for 2026", 24 + sw + 6 * kk, ky);
     }
     ctx.restore();
+  }
+
+  /** A seat not up this year: its party's color mixed halfway to a mid grey
+   *  on a light paper; muted the way a race not yet called is on a dark one. */
+  function binMutedFill(fill, T) {
+    return d3.hcl(T.paper).l >= 50 ? d3.interpolateLab(fill, d3.interpolateRgb(T.paper, T.ink)(0.62))(0.5)
+      : muteColor(fill, 0.5);
   }
 
   /* A seat in a state that redrew its House lines for 2026 (the user,
@@ -6516,6 +6543,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     if (!svg && applyNarrow()) requestAnimationFrame(() => { syncButtons(); syncStrip(); if (!focus) changed(); });
     if (!svg) sizeStage();
     circleMax = 0;
+    // Seats as Bins or Histogram: the squares cover the map, so the file
+    // is the squares alone.
+    if (svg && bins.on) { drawBins(ctx, dpr, W, H); return; }
     G("circles");
     if (focus && circlesOn() && binsCover() < 0.5) drawLeadCircles(ctx, dpr, W, H, transform);
     G("arrows");
@@ -6600,7 +6630,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   /** Why Download SVG cannot run now, or null. */
   function exportBlocked() {
     if (split) return "Download works on one map: turn off Split first.";
-    if (bins.on) return "Download draws the map: switch Seats back to Map first.";
+    // Bins and Histogram draw once their squares have landed.
+    if (bins.on && (bins.raf || bins.out)) return "The squares are still moving: try again in a moment.";
     if (!geo) return "The map is still loading.";
     if (morphing()) return "The map is still moving: try again in a moment.";
     return null;
@@ -6635,8 +6666,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   }
   function exportName() {
     const cdId = districtMode() ? pinnedCd() : null;
-    const place = cdId ? cdId.toLowerCase() : focus ? focus.toLowerCase() : "us";
-    const race = raceId && !raceAuto ? raceId : modeKey;
+    const st = bins.on ? (bins.spec && bins.spec.st) || focus : null;
+    const place = bins.on ? (st ? st.toLowerCase() : "us") : cdId ? cdId.toLowerCase() : focus ? focus.toLowerCase() : "us";
+    const race = (raceId && !raceAuto ? raceId : modeKey) + (bins.on ? (bins.mode === "hist" ? "_histogram" : "_bins") : "");
     const d = new Date();
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     return `magic-wall_${place}_${race}_${day}.svg`.replace(/[^a-z0-9_.-]/gi, "-");
@@ -6684,7 +6716,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
    * what the file shows. On Circles, the parties' leads and three nested
    * sample circles at the sizes drawn; on fill, the color scale; then the
    * swatches whose fills are in the file, and the notes. */
-  function exportLegendSpec(seen) {
+  function exportLegendSpec(seen, squares = false) {
     const T = theme();
     const L = legendSpec();
     const hex = (c) => { const d = typeof c === "string" && d3.color(c); return d ? d.formatHex() : null; };
@@ -6694,7 +6726,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       if (/^Circle area/.test(label)) continue;
       // Called and not yet called are about whole races; a precinct or a
       // county piece is colored by its own count either way.
-      if ((pctShown || piecesShown) && /^(Called|Not yet called|Full color: called)/.test(label)) continue;
+      if (!squares && (pctShown || piecesShown) && /^(Called|Not yet called|Full color: called)/.test(label)) continue;
       // On a map of whole races, both keys when any race in the file is
       // drawn muted (not yet called): matched against the muted colors the
       // map has made, not one sample swatch.
@@ -6703,7 +6735,8 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
         if (muted) keys.push({ label, kind: "swatch", paint: fill });
         continue;
       }
-      if (fill === "text") { keys.push({ label, kind: "text" }); continue; }
+      // The map's notes (precincts, zoom hints) are not about the squares.
+      if (fill === "text") { if (!squares) keys.push({ label, kind: "text" }); continue; }
       if (fill === "arrow-dem" || fill === "arrow-rep") { if (arrowsOn()) keys.push({ label, kind: fill }); continue; }
       if (fill === "flip") { if (seen.flip) keys.push({ label, kind: "flip" }); continue; }
       const pat = fill === "hatch" ? hatchFill() : fill === "dots" ? dotFill() : fill === "uncont" ? uncontFill()
@@ -6837,9 +6870,16 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       }
       y += sw + 10 * s;
     }
+    // A long note wraps to the file's width.
     for (const k of spec.keys.filter((k) => k.kind === "text")) {
-      y += 15 * s;
-      text(k.label, x0, y, F(400, 11), T.inkSoft);
+      let line = "";
+      const lines = [];
+      for (const w of String(k.label).split(/\s+/)) {
+        const next = line ? `${line} ${w}` : w;
+        if (line && measure(next, F(400, 11)) > wmax) { lines.push(line); line = w; } else line = next;
+      }
+      if (line) lines.push(line);
+      lines.forEach((t, i) => { y += (i ? 13.5 : 15) * s; text(t, x0, y, F(400, 11), T.inkSoft); });
     }
     return y - y0 + 14 * s;
   }
@@ -6853,7 +6893,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     ctx.fillText(cap.title, 16 * s, 30 * s);
     ctx.fillStyle = T.inkSoft;
     ctx.font = `400 ${+(11.5 * s).toFixed(2)}px "Libre Franklin", Helvetica, Arial, sans-serif`;
-    ctx.fillText(cap.note, 16 * s, 50 * s);
+    // The squares' basis line (what put each seat where), then the note.
+    if (cap.sub) ctx.fillText(cap.sub, 16 * s, 50 * s);
+    ctx.fillText(cap.note, 16 * s, (cap.sub ? 67 : 50) * s);
   }
   /** { svg, name } or { error }. o: { legend, title, fit }. In the palette
    *  picked in Display, whatever it is (the user, November 30: "I downloaded
@@ -6861,6 +6903,7 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   function exportSVG(o = {}) {
     const why = exportBlocked();
     if (why) return { error: why };
+    if (bins.on) return exportBinsSVG(o);
     const T = theme();
     const cap = exportCaption();
     const sel = o.fit !== false ? exportSelection() : null;
@@ -6903,6 +6946,97 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       return { svg, name: exportName() };
     } finally {
       exportOpts = null;
+      view.render();
+    }
+  }
+
+  /* Seats as Bins or Histogram as a file (the user, December 1: "why can't
+   * I download an SVG of a histogram?"): the squares as they sit, drawn by
+   * drawBins into the recording context, at the pane's width and the
+   * squares' own size. The title and basis lines move up into the file's
+   * header (Title), the map's key below lists only the fills the squares
+   * carry (Legend). Fit to selection has nothing to crop here. */
+  function exportBinsSVG(o) {
+    const T = theme();
+    const kk = Math.min(T.scale || 1, 1.5);
+    const ins = binsInsets();
+    // The space the title and basis lines took on screen.
+    const drop = Math.round(44 * kk);
+    const W = view.size.W;
+    const H = Math.max(240, Math.round(view.size.H - ins.top - ins.bottom - drop));
+    const s = Math.max(1, Math.min(1.8, W / 900));
+    const v = VARIABLES.find((x) => x.key === variable);
+    const cap = {
+      title: [bins.spec.title, bins.mode === "hist" ? "Histogram" : "Bins", v && variable !== "margin" ? v.label : null]
+        .filter(Boolean).join(" · "),
+      sub: binsBasis(),
+      // The download line alone: the map's source rows are about the map
+      // (a national baseline, a pinned race), not the squares.
+      note: exportCaption().note.split(" · ").pop(),
+    };
+    // The fills the squares carry, for the key: seats not up apart.
+    const seen = { colors: new Set(), paints: new Set(), flip: false };
+    const muted = new Map();     // party -> a seat not up's drawn color
+    for (const it of bins.items) {
+      if (it.muted) {
+        if (!muted.has(it.bin) && it.s >= 0.5 && typeof it.fill === "string") muted.set(it.bin, binMutedFill(it.fill, T));
+        continue;
+      }
+      if (typeof it.fill === "string") { const d = d3.color(it.fill); if (d) seen.colors.add(d.formatHex()); }
+      else if (it.fill) seen.paints.add(it.fill);
+    }
+    const hover = bins.hover;
+    bins.hover = null;
+    binsExportIns = { top: -drop, bottom: 0 };
+    exportOpts = { ...o, bins: true };
+    try {
+      const top = o.title === false ? 0 : Math.round(80 * s);
+      const frame = { W, H, transform: d3.zoomIdentity };
+      const run = (bottom, footer) => view.exportSVG({
+        background: T.paper, layers: false, top, bottom, frame, title: cap.title,
+        header: top ? (ctx, FW) => drawExportHeader(ctx, FW, cap, s) : null, footer,
+      });
+      if (o.legend === false) return { svg: run(0, null), name: exportName() };
+      const spec = exportLegendSpec(seen, true);
+      // Called seats are their party's full color, not a step of the
+      // margin scale: where every square is a party color or a race not
+      // yet called, the key names the parties and drops the scale.
+      const hex = (c) => { const d = typeof c === "string" && d3.color(c); return d ? d.formatHex() : null; };
+      // A called seat's color: the scale's end, or the party's own (a dark
+      // palette's party color is lighter than its scale's end).
+      const cls = spec.ramp && spec.ramp.classes && spec.ramp.classes.colors;
+      const party = { dem: [partyColor("dem"), cls && cls[cls.length - 1]], rep: [partyColor("rep"), cls && cls[0]] };
+      const full = (p) => party[p].map(hex).find((h) => h && seen.colors.has(h)) || null;
+      const ends = new Set([...party.dem, ...party.rep].map(hex));
+      const pend = new Set([...pendingMemo.values()].map(hex));
+      const onScale = [...seen.colors].some((h) => !ends.has(h) && !pend.has(h));
+      if (!onScale) {
+        spec.title = "Seats";
+        spec.ramp = null;
+        spec.keys = spec.keys.filter((k) => k.label !== "Called");
+        const called = [["rep", "Republican"], ["dem", "Democrat"]].filter(([p]) => full(p))
+          .map(([p, name]) => ({ label: name, kind: "swatch", paint: full(p) }));
+        spec.keys.unshift(...called);
+      }
+      if (bins.mode !== "hist") {
+        const both = muted.size > 1;
+        for (const [p, name] of [["rep", "Republican"], ["dem", "Democrat"], ["mid", "Other"]]) {
+          if (muted.has(p)) spec.keys.push({ label: both ? `${name}, not up this year` : "Not up this year", kind: "swatch", paint: muted.get(p) });
+        }
+      }
+      const V = bins.mode === "hist" && bins.layout && bins.layout.vote;
+      if (V && V.est) {
+        spec.keys.push({ label: "Two-party vote (est.): races with no Democrat-vs-Republican contest estimated from 2024 presidential results " +
+          "(Dave's Redistricting App; The New York Times).", kind: "text" });
+      }
+      const mctx = document.createElement("canvas").getContext("2d");
+      const bottom = Math.ceil(drawExportLegend(mctx, spec, W, 0, s, false));
+      const svg = run(bottom, (ctx, FW, y0) => drawExportLegend(ctx, spec, FW, y0, s, true));
+      return { svg, name: exportName() };
+    } finally {
+      binsExportIns = null;
+      exportOpts = null;
+      bins.hover = hover;
       view.render();
     }
   }
