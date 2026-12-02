@@ -3290,11 +3290,38 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const race = store.race(rid);
     if (!e || !race) return null;
     const row = f.properties.r[rid];
-    const votes = Object.fromEntries(e.cands.map((id, i) => [id, row[i] || 0]));
+    let votes = Object.fromEntries(e.cands.map((id, i) => [id, row[i] || 0]));
+    // A legislature's count runs over the whole chamber's candidates (347
+    // for Pennsylvania's House), zero outside the precinct's own district:
+    // only that district's candidates, found by who has votes here.
+    let seat = null;
+    if (LEGISLATURE.has(race.office)) {
+      seat = legSeatOf(rid, votes);
+      votes = seat ? Object.fromEntries(Object.keys(seat.votes || {}).map((k) => [k, votes[k] || 0]))
+        : Object.fromEntries(Object.entries(votes).filter(([, v]) => v > 0));
+    }
     const c = { kind: "precinct", id: f.properties.id, st: f.properties.state, rid, race, subj: rid,
-                data: null, votes, totals: store.partyTotals(votes, race), reporting: null, basis: null };
+                data: null, votes, totals: store.partyTotals(votes, race), reporting: null, basis: null,
+                seat: seat ? { id: seat.id, name: seat.name || null } : null };
     pctCells.set(f, { rid, c });
     return c;
+  }
+  /** A legislative race's district (its results unit) whose candidates
+   *  have votes in this count, or null. The candidate-to-district map is
+   *  kept per results file. */
+  const legSeats = new WeakMap();
+  function legSeatOf(rid, votes) {
+    const data = store.results(rid);
+    if (!data || !Array.isArray(data.units)) return null;
+    let by = legSeats.get(data);
+    if (!by) {
+      by = new Map();
+      for (const u of data.units) for (const k of Object.keys(u.votes || {})) if (!by.has(k)) by.set(k, u);
+      legSeats.set(data, by);
+    }
+    let best = null, n = 0;
+    for (const [k, v] of Object.entries(votes)) if (v > n && by.has(k)) { n = v; best = by.get(k); }
+    return best;
   }
   /** The precinct layer's lines for the legend: whose count, and what it leaves out. */
   function pctLegendKeys() {
@@ -3341,7 +3368,9 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
     const cty = ((geo.countyIndex && geo.countyIndex.get(p.c)) || {}).properties;
     const cname = cty && cty.name;
     const m = /-house-[a-z]{2}-(\w+)$/.exec(c.rid);
-    const what = m ? (/^(al|00)$/.test(m[1]) ? "At-large district" : `District ${Number(m[1])}`) : raceLabel(c.rid);
+    // A legislative precinct names its district: "100th House District · State House 2026".
+    const what = m ? (/^(al|00)$/.test(m[1]) ? "At-large district" : `District ${Number(m[1])}`)
+      : c.seat ? `${c.seat.name || c.seat.id} · ${raceLabel(c.rid)}` : raceLabel(c.rid);
     const pooled = ix.counties[p.c] && ix.counties[p.c].p;
     const notes = [];
     if (ix.estimated) notes.push("This precinct's shape is estimated from the voter file; it is not an official boundary.");
@@ -7308,7 +7337,11 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
   /** A district with no election this year is drawn, but not a target: no
    *  outline, no readout of its own, no click. */
   function inert(f) {
-    if (!focus || !f) return false;
+    // A precinct is drawn only where its race has a count (a State Senate
+    // district not up this year has none), and its id is no district's:
+    // read as a seat not up, every Pennsylvania legislative precinct was
+    // dropped on hover and on tap (the user, December 1).
+    if (!focus || !f || f.properties.tier === "precinct") return false;
     const r = raceOf(raceId);
     return !!(r && LEGISLATURE.has(r.office) && unitCell(f.properties.id).notUp);
   }
