@@ -3350,6 +3350,12 @@ export function createMapApp({ stage, canvas, readout, store, onState, link = nu
       (of && n < 0.95 * of ? ` · ${n} of ${of} counties` : ""), "text"]];
     if (all && pool / all >= 0.005) keys.push([`${pc(pool / all)} of votes counted countywide, in no precinct`, "text"]);
     if (all && off / all >= 0.005) keys.push([`${pc(off / all)} of votes on no precinct shape`, "text"]);
+    // RDH's terms: credit it as the source wherever its layers are drawn.
+    const rdh = (s) => /^Redistricting Data Hub/.test(s.text || "") || /^Redistricting Data Hub/.test(s.shapes || "");
+    if (ix.sources.some((s) => rdh(s) && (s.races === "all" || s.races === "shapes" ||
+        rids.some((k) => s.races === k || s.races === (/-sen-/.test(k) ? "senate" : /-house-/.test(k) ? "house" : ""))))) {
+      keys.push(["Precinct source: Redistricting Data Hub", "text"]);
+    }
     return keys;
   }
   function pctSourceText(ix, rid) {
