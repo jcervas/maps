@@ -190,8 +190,12 @@ apportionment](/publications/excluding-undocumented-apportionment/).)
 
 ## The long view: seventy years of regional shift
 
-The 2030 numbers continue one of the steadiest trends in American politics.
-Since the House was fixed at 435 seats, every reapportionment has been a
+In 1960, the Northeast and Midwest held a majority of the House on their
+own: 233 of 435 seats. By 2030 they are projected to hold 160 (36.8%), their
+lowest share ever in a 435-seat House. The South and West go from 202 seats
+to a projected 275.
+
+That shift is one of the steadiest trends in American politics. Since the House was fixed at 435 seats, every reapportionment has been a
 zero-sum transfer between states. Since 1960, the first census with fifty
 states, the Northeast and Midwest have lost seats at every reapportionment,
 and the South and West have gained seats at every one.
@@ -221,9 +225,8 @@ Three features of this record frame the 2030 projection.
 states, more than one in six seats in the House. Almost every state moved in only one
 direction over those six decades. No single reapportionment looked dramatic:
 the largest moved fewer than 20 seats. Taken together, they reshaped
-the House. In 1960, the Northeast and Midwest held a majority on their own,
-233 of 435 seats. By 2020 they held 167, or 38%. The 2030 projection takes them to
-160, or 36.8%, the lowest share in the history of the 435-seat House.
+the House: the Northeast and Midwest's 233 seats in 1960 had fallen to 167,
+or 38%, by 2020, before the projected drop to 160.
 
 **The Northeast has never stopped declining.** Its share of the national
 population has fallen at every census since 1910. New York alone has lost 15 seats since 1960, from 41 to 26. 
