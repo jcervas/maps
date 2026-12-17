@@ -55,6 +55,11 @@ defaults:
   # matter, where it beats anything set here, and a tie leaves the two in
   # whatever order site.pages happened to come out in. The newest map leads.
   - scope:
+      path: "apportionment/vintage-2026-projections/index.md"
+    values:
+      order: -5
+      summary: "The Census Bureau's Vintage 2026 estimates project 12 House seats moving in 2030, with Texas gaining four and California losing four."
+  - scope:
       path: "elections/2028/index.html"
     values:
       breadcrumb: "2028 Senate ratings"
