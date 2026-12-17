@@ -6,6 +6,15 @@ permalink: /apportionment/vintage-2026-projections/
 breadcrumb: "Vintage 2026 projections"
 ---
 
+<!-- Keep this when the article replaces the text below: below 1024px the
+     cartograms switch to their tall east/west versions, which are capped at
+     400px wide. -->
+<style>
+@media (max-width: 1024px) {
+  img.carto { max-width: 400px; display: block; margin: 0 auto; }
+}
+</style>
+
 **Coming soon.** When the Census Bureau releases its Vintage 2026 state
 population estimates this month, this page will carry a projection of how the
 435 House seats are likely to be divided among the states after the 2030
