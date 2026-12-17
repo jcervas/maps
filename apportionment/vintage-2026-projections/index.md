@@ -242,18 +242,19 @@ strongholds or battlegrounds. The 2030 shift is more concentrated.
 California's decline means the West no longer offsets the movement toward
 Texas and Florida.
 
-The map below shows every seat that changed states between 1960 and
-2020, drawn the same way as the 2030 projection above.
+The map below carries the record forward to the 2030 projection, drawn the
+same way as the map above. Over those seventy years, Florida and Texas each gain
+19 seats, and New York loses 17.
 
 <picture>
-  <source media="(max-width: 1024px)" srcset="seat-cartogram-1960-split.svg">
-  <img class="carto" src="seat-cartogram-1960.svg" alt="Map of the House, with the seats gained and lost between the 1960 and 2020 apportionments shaded" style="width:100%;height:auto">
+  <source media="(max-width: 1024px)" srcset="seat-cartogram-1960-2030-split.svg">
+  <img class="carto" src="seat-cartogram-1960-2030.svg" alt="Map of the projected 2030 House, with the seats gained and lost since the 1960 apportionment shaded" style="width:100%;height:auto">
 </picture>
 
 *Each cell is one seat. Teal cells are seats gained and orange cells seats lost
-between the 1960 and 2020 apportionments; a losing state is drawn with its 1960
-seats. 75 seats changed states. More on these shifts in [Regional Population
-Shift and House Seats, 1960–2020](https://jonathancervas.com/maps/regional-shifts/).*
+between the 1960 apportionment and the 2030 projection; a losing state is drawn
+with its 1960 seats. 82 seats change states. More on the 1960–2020 shifts in
+[Regional Population Shift and House Seats, 1960–2020](https://jonathancervas.com/maps/regional-shifts/).*
 
 ## What it means for the Electoral College
 
