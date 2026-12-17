@@ -11,7 +11,7 @@ states, and where they are headed.
 ## Projections
 
 - [New Census data suggest big shifts in representation]({{ '/apportionment/vintage-2026-projections/' | relative_url }}):
-  the projected 2030 apportionment from the Census Bureau's Vintage 2026 estimates (coming soon).
+  the projected 2030 apportionment from the Census Bureau's Vintage 2026 estimates, released December 17, 2026.
 
 ## Past apportionments
 
