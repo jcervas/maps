@@ -210,7 +210,7 @@ and the South and West have gained seats at every one.
 
 Three features of this record frame the 2030 projection.
 
-**It is a ratchet, not a cycle.** Between 1960 and 2020, 75 seats changed
+**It only moves one direction.** Between 1960 and 2020, 75 seats changed
 states, more than one in six seats in the House. Almost every state moved in only one
 direction over those six decades. No single reapportionment looked dramatic:
 the largest moved fewer than 20 seats. Taken together, they reshaped
