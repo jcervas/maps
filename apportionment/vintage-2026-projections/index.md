@@ -159,9 +159,9 @@ recent memory, the states in this range should be considered toss-ups.
 
 | Seat # | State | Its seat | Margin (people) |
 |---:|---|---:|---:|
-| 431 | North Carolina | 15 | keeps unless 100,162 fewer |
-| 432 | Texas | 42 | keeps unless 198,206 fewer |
-| 433 | Illinois | 16 | keeps unless 51,225 fewer |
+| 431 | North Carolina | 15 | keeps unless 100,163 fewer |
+| 432 | Texas | 42 | keeps unless 198,207 fewer |
+| 433 | Illinois | 16 | keeps unless 51,226 fewer |
 | 434 | Georgia | 15 | keeps unless 46,644 fewer |
 | 435 | Michigan | 13 | keeps unless 33,642 fewer |
 | 436 | New York | 25 | needs 65,977 more |
