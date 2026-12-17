@@ -76,10 +76,9 @@ Louisiana, West Virginia, Hawaii, Mississippi, New Mexico and Vermont.
 
 Apportionment, however, depends on relative rather than absolute growth. A
 state can grow and still lose a seat if others grow faster. To project to
-April 1, 2030, I regress each state's population on time, using every
-estimate since the 2020 Census and weighting the most recent years most
-heavily, and use the fitted model to predict the state's population on census
-day. I then apply the Huntington–Hill method the Census Bureau uses to divide
+April 1, 2030, I fit a straight-line trend to each state's population over
+time, using every estimate since the 2020 Census and giving the most recent
+years the most weight, and extend that line to census day. I then apply the Huntington–Hill method the Census Bureau uses to divide
 the 435 seats.[^1]
 
 | State | 2020<br>seats | Change<br>now | Proj. change<br>by 2030 | Proj. pop.<br>2030 | Proj. growth<br>2020⁠–⁠30 |
