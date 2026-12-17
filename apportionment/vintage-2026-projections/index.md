@@ -192,16 +192,19 @@ zero-sum transfer between states. Since 1960, the first census with fifty
 states, the Northeast and Midwest have lost seats at every reapportionment,
 and the South and West have gained seats at every one.
 
-| Census | Northeast | Midwest | South | West | NE + MW |
-|---|---:|---:|---:|---:|---:|
-| 1960 | 108 | 125 | 133 | 69 | 233 |
-| 1970 | 104 | 121 | 134 | 76 | 225 |
-| 1980 | 95 | 113 | 142 | 85 | 208 |
-| 1990 | 88 | 105 | 149 | 93 | 193 |
-| 2000 | 83 | 100 | 154 | 98 | 183 |
-| 2010 | 78 | 94 | 161 | 102 | 172 |
-| 2020 | 76 | 91 | 164 | 104 | 167 |
-| **2030 (proj.)** | **72** | **88** | **173** | **102** | **160** |
+<table>
+<thead><tr><th>Census</th><th style="text-align: right;">Northeast</th><th style="text-align: right;">Midwest</th><th style="text-align: right;">South</th><th style="text-align: right; padding-right: .9em;">West</th><th style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;">NE&nbsp;+&nbsp;MW</th><th style="text-align: right;">S&nbsp;+&nbsp;W</th></tr></thead>
+<tbody>
+<tr><td>1960</td><td style="text-align: right;">108</td><td style="text-align: right;">125</td><td style="text-align: right;">133</td><td style="text-align: right; padding-right: .9em;">69</td><td style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;">233</td><td style="text-align: right;">202</td></tr>
+<tr><td>1970</td><td style="text-align: right;">104</td><td style="text-align: right;">121</td><td style="text-align: right;">134</td><td style="text-align: right; padding-right: .9em;">76</td><td style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;">225</td><td style="text-align: right;">210</td></tr>
+<tr><td>1980</td><td style="text-align: right;">95</td><td style="text-align: right;">113</td><td style="text-align: right;">142</td><td style="text-align: right; padding-right: .9em;">85</td><td style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;">208</td><td style="text-align: right;">227</td></tr>
+<tr><td>1990</td><td style="text-align: right;">88</td><td style="text-align: right;">105</td><td style="text-align: right;">149</td><td style="text-align: right; padding-right: .9em;">93</td><td style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;">193</td><td style="text-align: right;">242</td></tr>
+<tr><td>2000</td><td style="text-align: right;">83</td><td style="text-align: right;">100</td><td style="text-align: right;">154</td><td style="text-align: right; padding-right: .9em;">98</td><td style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;">183</td><td style="text-align: right;">252</td></tr>
+<tr><td>2010</td><td style="text-align: right;">78</td><td style="text-align: right;">94</td><td style="text-align: right;">161</td><td style="text-align: right; padding-right: .9em;">102</td><td style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;">172</td><td style="text-align: right;">263</td></tr>
+<tr><td>2020</td><td style="text-align: right;">76</td><td style="text-align: right;">91</td><td style="text-align: right;">164</td><td style="text-align: right; padding-right: .9em;">104</td><td style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;">167</td><td style="text-align: right;">268</td></tr>
+<tr><td><strong>2030 (proj.)</strong></td><td style="text-align: right;"><strong>72</strong></td><td style="text-align: right;"><strong>88</strong></td><td style="text-align: right;"><strong>173</strong></td><td style="text-align: right; padding-right: .9em;"><strong>102</strong></td><td style="text-align: right; border-left: 2px solid currentColor; padding-left: .9em;"><strong>160</strong></td><td style="text-align: right;"><strong>275</strong></td></tr>
+</tbody>
+</table>
 
 <p class="table-note" style="font-size:.82em;line-height:1.5;opacity:.68">Seats by Census region. 1960–2020: Census Bureau apportionment series.
 2030: projection from Vintage 2026 estimates.</p>
