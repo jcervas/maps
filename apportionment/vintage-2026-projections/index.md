@@ -62,9 +62,11 @@ California gives up four of its 52.
 The 50 states had an estimated 341.6 million residents on July 1, 2026, up
 3.3% from the April 2020 estimates base. National growth slowed sharply in the
 past year: the country added about 508,000 people, the smallest annual
-increase of the decade so far, and the Census Bureau estimates that net
-international migration was slightly negative (about −28,000), after 2.7
-million in 2024 and 1.3 million in 2025. Growth since 2020 has been uneven.
+increase of the decade so far. The Census Bureau estimates that net
+international migration (immigrants arriving minus people leaving) was slightly
+negative, about −28,000, in the year ending July 1, 2026, down from +2.7
+million in the year ending July 2024 and +1.3 million in the year ending July
+2025. Growth since 2020 has been uneven.
 Idaho (+11.9%), South Carolina (+10.1%), Florida (+9.9%), Texas (+9.5%) and
 Utah (+9.0%) grew fastest in percentage terms, while Texas (+2.78 million) and
 Florida (+2.13 million) added the most people, followed by North Carolina
