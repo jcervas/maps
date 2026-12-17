@@ -10,7 +10,7 @@ states, and where they are headed.
 
 ## Projections
 
-- [The 2030 apportionment comes into focus]({{ '/apportionment/vintage-2026-projections/' | relative_url }}):
+- [New Census data suggest big shifts in representation]({{ '/apportionment/vintage-2026-projections/' | relative_url }}):
   the projected 2030 apportionment from the Census Bureau's Vintage 2026 estimates (coming soon).
 
 ## Past apportionments

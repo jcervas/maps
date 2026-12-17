@@ -1,6 +1,6 @@
 ---
 layout: page
-title: "The 2030 Apportionment Comes into Focus"
+title: "New Census Data Suggest Big Shifts in Representation"
 description: "Coming soon: a projection of the 2030 House apportionment from the Census Bureau's Vintage 2026 state population estimates, and what it means for the Electoral College."
 permalink: /apportionment/vintage-2026-projections/
 breadcrumb: "Vintage 2026 projections"
