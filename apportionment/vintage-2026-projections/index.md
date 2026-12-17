@@ -64,6 +64,8 @@ California gives up four of its 52.
   <img class="carto" src="seat-cartogram.svg" alt="Map of the projected 2030 House, with the seats gained and lost shaded" style="width:100%;height:auto">
 </picture>
 
+<p class="table-note" style="font-size:.82em;line-height:1.5;opacity:.68">Source: U.S. Census Bureau, Population Estimates Program, Vintage 2026 (Projection calculated by Jonathan Cervas).</p>
+
 ## The numbers
 
 The 50 states had an estimated 341.6 million residents on July 1, 2026, up
@@ -112,7 +114,7 @@ the 435 seats.[^1]
 April 1, 2030, including each state's 2020 overseas count. Projected growth is
 the change over the whole decade, from the April 2020 estimates base
 to April 2030, so it is roughly double the growth through July 2026 given
-above.</p>
+above. Source: U.S. Census Bureau, Population Estimates Program, Vintage 2026 (Projection calculated by Jonathan Cervas).</p>
 
 Texas gains four seats, reaching 42, and Florida gains three, reaching 31.
 Arizona, Georgia, Idaho, North Carolina and Utah each gain one. California loses four seats, the largest loss in its
@@ -134,6 +136,8 @@ projection barely moved (about 10,000 lower), but because nearly every other
 state's fell further, that was enough for it to keep its 13th seat.
 
 ![How each state's projected 2030 growth moved between last year's estimates and this year's](vintage-change.svg)
+
+<p class="table-note" style="font-size:.82em;line-height:1.5;opacity:.68">Source: U.S. Census Bureau, Population Estimates Program, Vintages 2025 and 2026 (Projections calculated by Jonathan Cervas).</p>
 
 ### Seats on the bubble
 
@@ -206,8 +210,8 @@ and the South and West have gained seats at every one.
 </tbody>
 </table>
 
-<p class="table-note" style="font-size:.82em;line-height:1.5;opacity:.68">Seats by Census region. 1960–2020: Census Bureau apportionment series.
-2030: projection from Vintage 2026 estimates.</p>
+<p class="table-note" style="font-size:.82em;line-height:1.5;opacity:.68">Seats by Census region. Sources: 1960–2020, U.S. Census Bureau, apportionment results;
+2030, U.S. Census Bureau, Population Estimates Program, Vintage 2026 (Projection calculated by Jonathan Cervas).</p>
 
 ![House seats by Census region, 1960–2030 (projected)](seats-by-region.svg)
 
@@ -255,6 +259,8 @@ same way as the map above. Over those seventy years, Florida and Texas each gain
 between the 1960 apportionment and the 2030 projection; a losing state is drawn
 with its 1960 seats. 82 seats change states. More on the 1960–2020 shifts in
 [Regional Population Shift and House Seats, 1960–2020](https://jonathancervas.com/maps/regional-shifts/).*
+
+<p class="table-note" style="font-size:.82em;line-height:1.5;opacity:.68">Sources: U.S. Census Bureau, 1960 apportionment results; U.S. Census Bureau, Population Estimates Program, Vintage 2026 (Projection calculated by Jonathan Cervas).</p>
 
 ## What it means for the Electoral College
 
