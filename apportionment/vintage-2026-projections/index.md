@@ -33,8 +33,8 @@ document.addEventListener("DOMContentLoaded", function () {
 This story has not yet been published. If you'd like to run it in your publication, please contact Jonathan Cervas at <a href="mailto:cervas@cmu.edu">cervas@cmu.edu</a>.
 </div>
 
-On December 17, the Census Bureau released its Vintage 2026 population
-estimates, the sixth annual update since the 2020 Census. With the next
+On December 17, the Census Bureau released its [Vintage 2026 population
+estimates](https://www2.census.gov/programs-surveys/popest/datasets/2020-2026/state/totals/), the sixth annual update since the 2020 Census. With the next
 census a little over three years away, the trends are now established enough to give a reasonably
 clear picture of what the 2030 apportionment of the House of
 Representatives, and so the Electoral College for the 2032, 2036 and 2040
