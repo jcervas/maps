@@ -54,7 +54,7 @@ California gives up four of its 52.
 
 <picture>
   <source media="(max-width: 1024px)" srcset="seat-cartogram-split.svg">
-  <img class="carto" src="seat-cartogram.svg" alt="Map of the projected 2030 House, one cell per seat, with the seats gained and lost shaded" style="width:100%;height:auto">
+  <img class="carto" src="seat-cartogram.svg" alt="Map of the projected 2030 House, with the seats gained and lost shaded" style="width:100%;height:auto">
 </picture>
 
 ## The numbers
@@ -236,7 +236,7 @@ The map below shows every seat that changed states between 1960 and
 
 <picture>
   <source media="(max-width: 1024px)" srcset="seat-cartogram-1960-split.svg">
-  <img class="carto" src="seat-cartogram-1960.svg" alt="Map of the House, one cell per seat, with the seats gained and lost between the 1960 and 2020 apportionments shaded" style="width:100%;height:auto">
+  <img class="carto" src="seat-cartogram-1960.svg" alt="Map of the House, with the seats gained and lost between the 1960 and 2020 apportionments shaded" style="width:100%;height:auto">
 </picture>
 
 *Each cell is one seat. Teal cells are seats gained and orange cells seats lost
