@@ -135,7 +135,7 @@ slow-growing states alike, it changed only the closest seats. Michigan's own
 projection barely moved (about 10,000 lower), but because nearly every other
 state's fell further, that was enough for it to keep its 13th seat.
 
-![How each state's projected 2030 growth moved between last year's estimates and this year's](vintage-change.svg)
+![Projected population growth from 2020 to 2030 for the states that gain or lose seats and those next to the cutoff, from last year's estimates and this year's](vintage-change.svg)
 
 <p class="table-note" style="font-size:.82em;line-height:1.5;opacity:.68">Source: U.S. Census Bureau, Population Estimates Program, Vintages 2025 and 2026 (Projections calculated by Jonathan Cervas).</p>
 
