@@ -82,6 +82,9 @@ Florida (+2.13 million) added the most people, followed by North Carolina
 (+849,000) and Georgia (+641,000). Nine states had fewer residents than in
 2020: California (−366,000), New York (−304,000), Illinois (−160,000),
 Louisiana, West Virginia, Hawaii, Mississippi, New Mexico and Vermont.
+Every Census Bureau estimate since 2020, for the nation, each state and each
+county, is on my [population estimates dashboard](https://jonathancervas.com/resources/population/),
+along with each vintage's path to the 2030 census.
 
 Apportionment, however, depends on relative rather than absolute growth. A
 state can grow and still lose a seat if others grow faster. To project to
