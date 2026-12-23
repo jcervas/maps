@@ -23,23 +23,12 @@
     fetch('states.topojson').then(r => { if (!r.ok) throw new Error('states ' + r.status); return r.json(); }),
     fetch('data.csv').then(r => {
       if (!r.ok) throw new Error('data ' + r.status);
-      const mod = r.headers.get('last-modified');
-      return r.text().then(text => ({ text, mod }));
+      return r.text();
     }),
     // Optional: the map still draws if the per-election detail is missing
     fetch('elections.csv').then(r => (r.ok ? r.text() : '')).catch(() => ''),
   ]).then(([topo, csv, electionsText]) => {
-    // "Updated" line from the data file's HTTP timestamp (works on GitHub Pages)
-    if (csv.mod) {
-      const d = new Date(csv.mod);
-      if (!isNaN(d)) {
-        document.getElementById('updated-date').textContent =
-          d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-        document.getElementById('updated').hidden = false;
-      }
-    }
-
-    const rows = d3.csvParse(csv.text, r => ({
+    const rows = d3.csvParse(csv, r => ({
       abbr: r.abbr.trim(),
       name: r.name,
       party: r.party || null,                    // dem | gop
