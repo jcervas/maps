@@ -35,7 +35,7 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 
-<p class="byline" style="margin:-.5em 0 1.25em;font:14px/1.5 Inter,system-ui,sans-serif;opacity:.75">By Jonathan Cervas · <time datetime="2026-12-17T08:42-05:00">December 17, 2026, 8:42 a.m. ET</time> · Updated <time datetime="2026-12-20T23:37-05:00">December 20, 2026, 11:37 p.m. ET</time></p>
+<p class="byline" style="margin:-.5em 0 1.25em;font:14px/1.5 Inter,system-ui,sans-serif;opacity:.75">By Jonathan Cervas · <time datetime="2026-12-17T08:42-05:00">December 17, 2026, 8:42 a.m. ET</time> · Updated <time datetime="2026-12-23T09:10-05:00">December 23, 2026, 9:10 a.m. ET</time></p>
 
 <div class="dev-note" style="margin:0 0 1.5em;padding:.75em 1em;border-left:4px solid #b3261e;background:rgba(179,38,30,.06);font:15px/1.5 Inter,system-ui,sans-serif">
 <span style="display:inline-block;margin:0 .5em .25em 0;padding:.15em .6em;border-radius:4px;background:#b3261e;color:#fff;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">Developing story</span>
